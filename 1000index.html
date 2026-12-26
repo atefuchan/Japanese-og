@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanji Stroke & List</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --ink: #1e2433;
+    --muted: #64748b;
+    --accent: #3b5bfd;
+    --border: #e2e8f0;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 16px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 10px rgba(30,36,51,0.05);
+  }
+  h2 { margin: 0 0 12px; font-size: 1.08rem; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .space-between { justify-content: space-between; }
+  input, select {
+    padding: 10px 12px;
+    font-size: 0.98rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .search-box {
+    flex: 1;
+    min-width: 210px;
+    font-weight: 500;
+  }
+  .add-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 8px;
+  }
+  .tile {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 4px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.14s;
+  }
+  .tile:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .tile .big { font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
+  .tile .sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
+  .tile .pg { font-size: 0.65rem; color: var(--accent); font-weight: 700; }
+  .muted { color: var(--muted); font-size: 0.88rem; }
+
+  .modal-bg {
+    position: fixed; inset: 0;
+    background: rgba(15,23,42,0.55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 100;
+  }
+  .hidden { display: none !important; }
+  .modal {
+    background: #fff;
+    width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+    border-radius: 16px; padding: 18px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.22);
+  }
+  .stroke-area {
+    display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: center;
+    margin: 12px 0;
+  }
+  .stroke-box {
+    width: 170px; height: 170px;
+    border: 2px dashed #cbd5e1; border-radius: 14px;
+    background: #fafafa; display: flex; align-items: center; justify-content: center;
+  }
+  .stroke-box svg { width: 156px; height: 156px; }
+  .kvg-bg { fill: none; stroke: #e2e8f0; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .kvg-path { fill: none; stroke: #1e2433; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .kvg-path.animating { stroke: #3b5bfd; }
+  canvas.pad {
+    width: 170px; height: 170px;
+    border: 2px solid var(--accent); border-radius: 14px;
+    background: #fff; touch-action: none; cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h2>Kanji Add Karo</h2>
+    <div class="add-grid">
+      <input id="inK" maxlength="1" placeholder="Kanji (jaise: 桜)">
+      <input id="inMean" placeholder="Matlab (jaise: flower)">
+      <input id="inKun" placeholder="Kunyomi (optional)">
+      <input id="inOn" placeholder="Onyomi (optional)">
+      <input id="inPage" type="number" min="1" value="32" placeholder="Page">
+      <button class="btn btn-primary" id="btnAdd">Add</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row space-between" style="margin-bottom:12px;">
+      <div class="row" style="flex:1;">
+        <input id="quickFilter" class="search-box" type="search" placeholder="🔍 Kanji ya matlab search karo...">
+        <select id="pageFilter"></select>
+        <button class="btn" id="btnClearSearch" type="button">Clear</button>
+      </div>
+      <span class="muted" id="countLabel"></span>
+    </div>
+    <div class="grid" id="kanjiGrid"></div>
+  </div>
+</div>
+
+<div id="modalBg" class="modal-bg hidden">
+  <div class="modal">
+    <div class="row space-between">
+      <div>
+        <strong style="font-size:1.5rem;" id="mChar"></strong>
+        <span class="muted" id="mInfo"></span>
+      </div>
+      <button class="btn" id="btnClose">✕ Band</button>
+    </div>
+
+    <div class="stroke-area">
+      <div>
+        <div class="muted" style="text-align:center;margin-bottom:4px;">Kaise Banta Hai</div>
+        <div class="stroke-box" id="strokeBox"></div>
+      </div>
+      <div>
+        <div class="muted" style="text-align:center;margin-bottom:4px;">Khud Likh Kar Dekho</div>
+        <canvas id="pad" class="pad" width="170" height="170"></canvas>
+      </div>
+    </div>
+
+    <div class="row" style="justify-content:center;">
+      <button class="btn btn-primary" id="btnReplay">▶ Dobara Chalao</button>
+      <button class="btn" id="btnClearPad">Pad Clear</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const BASE_KANJI_RAW = [
+  ["一","hito","ichi","one",1],["二","futa","ni","two",1],["三","mi","san","three",1],["四","yo","shi/yon","four",1],["五","itsu","go","five",1],["六","mu","roku","six",1],
+  ["七","nana","shichi","seven",2],["八","ya","hachi","eight",2],["九","kokono","kyuu","nine",2],["十","too","juu","ten",2],["百","","hyaku","hundred",2],["千","","sen","thousand",2],["万","","man","ten thousand",2],
+  ["月","tsuki","getsu","month/moon",3],["火","hi","ka","fire",3],["水","mizu","sui","water",3],["木","ki","moku","tree",3],["金","kane","kin","gold/money",3],["土","tsuchi","do","soil",3],["日","hi","nichi","day",3],["週","","shuu","week",3],
+  ["年","toshi","nen","year",4],["今","ima","kon","now",4],["毎","","mai","every",4],["午","","go","noon",4],["分","","fun/bun","minutes",4],["時","toki","ji","time",4],["間","aida","kan","between",4],["人","hito","jin","person",4],
+  ["男","otoko","dan","man",5],["女","onna","jo","woman",5],["父","chichi","fu","father",5],["母","haha","bo","mother",5],["子","ko","shi","child",5],["先","saki","sen","ahead",5],["生","ikiru","sei","life",5],["友","tomo","yuu","friend",5],
+  ["目","me","moku","eye",6],["口","kuchi","kou","mouth",6],["耳","mimi","ji","ear",6],["手","te","shu","hand",6],["足","ashi","soku","leg",6],["力","chikara","ryoku","strength",6],["上","ue","jou","up",6],["下","shita","ka","down",6],
+  ["左","hidari","sa","left",7],["右","migi","u","right",7],["東","higashi","tou","east",7],["西","nishi","sei","west",7],["南","minami","nan","south",7],["北","kita","hoku","north",7],["中","naka","chuu","inside",7],["外","soto","gai","outside",7],
+  ["前","mae","zen","front",8],["後","ato","go","behind",8],["山","yama","san","mountain",8],["川","kawa","sen","river",8],["花","hana","ka","flower",8],["雨","ame","u","rain",8],["空","sora","kuu","sky",8],["天","","ten","heaven",8],
+  ["気","","ki","air",9],["大","ookii","dai","big",9],["小","chiisai","shou","small",9],["新","atarashii","shin","new",9],["古","furui","ko","old",9],["高","takai","kou","high",9],["安","yasui","an","comfort",9],["多","ooi","ta","many",9],
+  ["少","sukunai","shou","few",10],["長","nagai","chou","long",10],["早","hayai","sou","early",10],["白","shiro","haku","white",10],["行","iku","kou","go",10],["来","kuru","rai","come",10],["食","taberu","shoku","eat",10],["飲","nomu","in","drink",10],
+  ["書","kaku","sho","write",11],["見","miru","ken","look",11],["言","iu","gen","say",11],["立","tatsu","ritsu","stand",11],["出","deru","shutsu","go out",11],["入","hairu","nyuu","enter",11],["読","yomu","doku","read",11],["話","hanasu","wa","speak",11],
+  ["語","","go","language",12],["買","kau","bai","buy",12],["聞","kiku","bun","listen",12],["休","yasumu","kyuu","rest",12],["牛","ushi","gyuu","cow",12],["馬","uma","ba","horse",12],["魚","sakana","gyo","fish",12],["駅","","eki","station",12],
+  ["店","mise","ten","shop",13],["会","au","kai","meet",13],["社","","sha","company",13],["学","manabu","gaku","study",13],["校","","kou","school",13],["国","kuni","koku","country",13],["道","michi","dou","way",13],["車","kuruma","sha","car",13],
+  ["半","","han","half",14],["名","na","mei","name",14],["円","","en","yen",14],["何","nani","ka","what",14],["電","","den","electricity",14],["本","","hon","book",14],
+  ["家","ie","ka","house",15],["族","","zoku","family",15],["兄","ani","kei","elder brother",15],["弟","otouto","tei","younger brother",15],["姉","ane","shi","elder sister",15],["妹","imouto","mai","younger sister",15],["親","oya","shin","parent",15],["私","watashi","shi","I",15],["主","nushi","shu","master",15],["朝","asa","chou","morning",15],
+  ["昼","hiru","chuu","daytime",16],["夕","yuu","","evening",16],["夜","yoru","ya","night",16],["曜","","you","day of week",16],["春","haru","shun","spring",16],["夏","natsu","ka","summer",16],["秋","aki","shuu","autumn",16],["冬","fuyu","tou","winter",16],["体","karada","tai","body",16],["心","kokoro","shin","heart",16],["頭","atama","tou","head",16],
+  ["顔","kao","gan","face",17],["首","kubi","shu","neck",17],["声","koe","sei","voice",17],["死","shinu","shi","pass away",17],["色","iro","shoku","color",17],["赤","aka","seki","red",17],["黒","kuro","koku","black",17],["茶","","cha","tea",17],["銀","","gin","silver",17],["森","mori","shin","forest",17],["林","hayashi","rin","woods",17],
+  ["池","ike","chi","pond",18],["風","kaze","fuu","wind",18],["地","","chi","land",18],["田","ta","den","rice field",18],["野","no","ya","field",18],["菜","na","sai","vegetable",18],["犬","inu","ken","dog",18],["鳥","tori","chou","bird",18],["映","","ei","reflect",18],["画","","ga","picture",18],
+  ["館","","kan","building",19],["写","","sha","copy",19],["真","","shin","true",19],["紙","kami","shi","paper",19],["歌","uta","ka","sing",19],["音","oto","on","sound",19],["好","suki","kou","like",19],["洋","","you","ocean",19],["服","","fuku","clothes",19],
+  ["世","yo","sei","society",20],["界","","kai","world",20],["旅","tabi","ryo","travel",20],["都","","to","metropolis",20],["区","","ku","ward",20],["県","","ken","prefecture",20],["市","","shi","city",20],["町","machi","chou","town",20],["村","mura","son","village",20],["住","sumu","juu","live",20],
+  ["民","tami","min","citizen",21],["京","","kyou","capital",21],["場","ba","jou","site",21],["所","tokoro","sho","place",21],["建","tateru","ken","build",21],["方","kata","hou","direction",21],["門","kado","mon","gate",21],["病","","byou","sick",21],["院","","in","institution",21],["医","","i","doctor",21],
+  ["者","mono","sha","person",22],["薬","kusuri","yaku","medicine",22],["肉","","niku","meat",22],["料","","ryou","material",22],["理","","ri","logical",22],["味","aji","mi","taste",22],["飯","meshi","han","meal",22],["問","","mon","inquiry",22],["題","","dai","topic",22],["答","kotaeru","tou","answer",22],
+  ["漢","","kan","kanji",23],["字","","ji","character",23],["研","","ken","study",23],["究","","kyuu","research",23],["自","","ji","self",23],["習","narau","shuu","learn",23],["室","","shitsu","room",23],["勉","","ben","endeavour",23],["図","","zu","map",23],["工","","kou","craft",23],["文","","bun","sentence",23],
+  ["説","","setsu","explain",24],["験","","ken","examine",24],["考","kangaeru","kou","consider",24],["教","oshieru","kyou","teach",24],["屋","ya","oku","store",24],["員","","in","member",24],["品","shina","hin","goods",24],["物","mono","butsu","thing",24],["代","","dai","substitute",24],["合","","gou","fit",24],["計","","kei","count",24],
+  ["暑","atsui","sho","hot",25],["寒","samui","kan","cold",25],["強","tsuyoi","kyou","strong",25],["弱","yowai","jaku","weak",25],["重","omoi","juu","heavy",25],["軽","karui","kei","light",25],["明","akarui","mei","bright",25],["暗","kurai","an","dark",25],["近","chikai","kin","near",25],["遠","tooi","en","far",25],["太","futoi","tai","fat",25],["短","mijikai","tan","short",25],
+  ["広","hiroi","kou","spacious",26],["低","hikui","tei","low",26],["悪","warui","aku","bad",26],["楽","tanoshii","raku/gaku","pleasure / maza",26],["正","tadashii","sei","correct",26],["同","onaji","dou","same",26],["動","ugoku","dou","move",26],["止","tomaru","shi","stop",26],["始","hajimeru","shi","start",26],["終","owaru","shuu","end",26],["貸","kasu","tai","lend",26],["借","kariru","shaku","borrow",26],
+  ["走","hashiru","sou","run",27],["歩","aruku","ho","walk",27],["着","tsuku","chaku","arrive",27],["持","motsu","ji","hold",27],["引","hiku","in","pull",27],["開","akeru","kai","open",27],["作","tsukuru","saku","make",27],["切","kiru","setsu","cut",27],["洗","arau","sen","wash",27],["運","hakobu","un","carry",27],["転","","ten","rotate",27],["乗","noru","jou","ride",27],
+  ["送","okuru","sou","send",28],["進","susumu","","advance",28],["通","tooru","","pass",28],["起","okiru","ki","get up / uthna",28],["働","hataraku","","work",28],["急","isogu","","hurry",28],["帰","kaeru","","go home",28],["待","matsu","tai","wait",28],["別","wakareru","","separate",28],["去","saru","","leave",28],["思","omou","","think",28],
+  ["売","uru","","sell",29],["試","tamesu","","test",29],["使","tsukau","","use",29],["産","umu","","produce",29],["知","shiru","","know",29],["集","atsumaru","","gather",29],["回","mawaru","kai","turn",29],["仕","","shi","serve",29],["事","koto","ji","matter",29],["注","","chuu","pour",29],["意","","i","meaning",29],["特","","toku","special",29],
+  ["有","aru","yuu","possess",30],["業","","gyou","industry",30],["用","","you","utilize",30],["以","","i","from",30],["不","","fu","not",30],["元","moto","","origin",30],["便","","ben","convenient",30],["光","hikari","","light",30],["台","","dai","stand",30],["堂","","dou","hall",30],
+  ["授","","ju","sikhana",31],["過","","ka","guzar jana",31],["簡","","kan","simple",31],["単","","tan","simple/single",31]
+];
+
+const STORAGE_KEY = "my_kanji_list_v1";
+let customList = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+let allKanji = [];
+let timers = [];
+let activeChar = "";
+
+function rebuild() {
+  const seen = new Set();
+  allKanji = [];
+  for (const r of BASE_KANJI_RAW) {
+    if (!seen.has(r[0])) {
+      seen.add(r[0]);
+      allKanji.push({ k: r[0], kun: r[1], on: r[2], mean: r[3], page: r[4] });
+    }
+  }
+  for (const c of customList) {
+    if (!seen.has(c.k)) {
+      seen.add(c.k);
+      allKanji.push(c);
+    }
+  }
+  const pages = [...new Set(allKanji.map(x => x.page))].sort((a,b) => a - b);
+  const sel = document.getElementById("pageFilter");
+  const cur = sel.value;
+  sel.innerHTML = `<option value="all">Sabhi Pages (${allKanji.length})</option>` + pages.map(p => `<option value="${p}">Page ${p}</option>`).join("");
+  if (cur) sel.value = cur;
+  renderGrid();
+}
+
+function renderGrid() {
+  const pf = document.getElementById("pageFilter").value;
+  const q = document.getElementById("quickFilter").value.trim().toLowerCase();
+  const list = allKanji.filter(x => {
+    const okPage = pf === "all" || String(x.page) === pf;
+    const okQ = !q || x.k.includes(q) || x.mean.toLowerCase().includes(q) || x.kun.toLowerCase().includes(q) || x.on.toLowerCase().includes(q);
+    return okPage && okQ;
+  });
+  document.getElementById("countLabel").textContent = `${list.length} kanji`;
+  document.getElementById("kanjiGrid").innerHTML = list.map(x => `
+    <div class="tile" data-k="${x.k}">
+      <div class="pg">P${x.page}</div>
+      <div class="big">${x.k}</div>
+      <div class="sub">${x.mean}</div>
+    </div>
+  `).join("");
+}
+
+document.getElementById("btnAdd").addEventListener("click", () => {
+  const k = document.getElementById("inK").value.trim();
+  const mean = document.getElementById("inMean").value.trim();
+  const kun = document.getElementById("inKun").value.trim();
+  const on = document.getElementById("inOn").value.trim();
+  const page = Math.max(1, parseInt(document.getElementById("inPage").value, 10) || 32);
+  if (!k || !mean) return;
+  if (allKanji.some(x => x.k === k)) return;
+  customList.push({ k, kun, on, mean, page });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(customList));
+  ["inK","inMean","inKun","inOn"].forEach(id => document.getElementById(id).value = "");
+  rebuild();
+});
+
+document.getElementById("pageFilter").addEventListener("change", renderGrid);
+document.getElementById("quickFilter").addEventListener("input", renderGrid);
+document.getElementById("btnClearSearch").addEventListener("click", () => {
+  document.getElementById("quickFilter").value = "";
+  renderGrid();
+});
+
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+
+async function playStroke(ch) {
+  clearTimers();
+  const box = document.getElementById("strokeBox");
+  box.innerHTML = `<span class="muted">Loading...</span>`;
+  const hex = ch.codePointAt(0).toString(16).padStart(5, "0");
+  try {
+    const res = await fetch(`https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/${hex}.svg`);
+    if (!res.ok) throw new Error();
+    const doc = new DOMParser().parseFromString(await res.text(), "image/svg+xml");
+    const ds = [...doc.querySelectorAll("path[d]")].map(p => p.getAttribute("d"));
+    if (!ds.length) throw new Error();
+    box.innerHTML = `<svg viewBox="0 0 109 109">${ds.map(d => `<path class="kvg-bg" d="${d}"/>`).join("")}${ds.map((d,i) => `<path class="kvg-path" id="sp${i}" d="${d}"/>`).join("")}</svg>`;
+    let delay = 80;
+    ds.forEach((_, i) => {
+      const el = document.getElementById("sp" + i);
+      if (!el) return;
+      const len = el.getTotalLength();
+      el.style.strokeDasharray = len;
+      el.style.strokeDashoffset = len;
+      el.style.transition = "none";
+      timers.push(setTimeout(() => {
+        el.classList.add("animating");
+        el.style.transition = "stroke-dashoffset 0.55s ease-in-out";
+        el.style.strokeDashoffset = "0";
+        timers.push(setTimeout(() => el.classList.remove("animating"), 560));
+      }, delay));
+      delay += 620;
+    });
+  } catch {
+    box.innerHTML = `<div style="font-size:4.5rem;font-weight:700;color:#cbd5e1;">${ch}</div>`;
+  }
+}
+
+const pad = document.getElementById("pad");
+const ctx = pad.getContext("2d");
+let down = false;
+
+function resetPad() {
+  ctx.clearRect(0, 0, pad.width, pad.height);
+  if (activeChar) {
+    ctx.save();
+    ctx.font = "bold 120px 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Noto Sans JP', sans-serif";
+    ctx.fillStyle = "rgba(59,91,253,0.12)";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(activeChar, pad.width / 2, pad.height / 2 + 4);
+    ctx.restore();
+  }
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#1e2433";
+}
+
+function xy(e) {
+  const r = pad.getBoundingClientRect();
+  const pt = e.touches ? e.touches[0] : e;
+  return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+}
+pad.addEventListener("pointerdown", e => { down = true; const p = xy(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); });
+pad.addEventListener("pointermove", e => { if (!down) return; const p = xy(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
+window.addEventListener("pointerup", () => { down = false; });
+document.getElementById("btnClearPad").addEventListener("click", resetPad);
+
+document.getElementById("kanjiGrid").addEventListener("click", e => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const item = allKanji.find(x => x.k === tile.dataset.k);
+  if (!item) return;
+  activeChar = item.k;
+  document.getElementById("mChar").textContent = item.k;
+  document.getElementById("mInfo").textContent = ` — ${item.mean} (Page ${item.page})`;
+  document.getElementById("modalBg").classList.remove("hidden");
+  resetPad();
+  playStroke(item.k);
+});
+
+document.getElementById("btnReplay").addEventListener("click", () => { if (activeChar) playStroke(activeChar); });
+document.getElementById("btnClose").addEventListener("click", () => { clearTimers(); document.getElementById("modalBg").classList.add("hidden"); });
+document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") { clearTimers(); e.target.classList.add("hidden"); } });
+
+rebuild();
+</script>
+</body>
+</html>
