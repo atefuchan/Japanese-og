@@ -314,12 +314,12 @@
     <div class="card">
       <h2>🔍 Book Kanji Scanner (Photo se Detect)</h2>
       <div class="muted" style="margin-bottom:10px;">
-        Book ki saaf photo khichein ya select karein. Scanner saare kanjis nikal dega—kisi bhi kanji par tap karke auto-fill karein ya sab ek saath list mein add karein.
+        Book/note ka kanji beech mein rakhein. Agar kanji pehle se list mein match ho gaya toh sirf wahi aayega; agar scan sahi se nahi ho paya toh sirf 5 kanji dikhenge.
       </div>
       <div class="row">
         <input id="scanInput" type="file" accept="image/*" capture="environment">
         <button class="btn btn-primary" id="btnScanKanji" type="button">Scan Kanji</button>
-        <button class="btn hidden" id="btnAddAllScanned" type="button">➕ Naye Sabhi Add Karo (Page se)</button>
+        <button class="btn hidden" id="btnAddAllScanned" type="button">➕ Naye Sabhi Add Karo</button>
       </div>
       <div class="status-line" id="scanStatus"></div>
       <div class="chip-wrap" id="scanResults"></div>
@@ -480,6 +480,8 @@ const BASE_KANJI_RAW = [
   ["授","","ju","sikhana",31],["過","","ka","guzar jana",31],["簡","","kan","simple",31],["単","","tan","simple/single",31]
 ];
 
+const FALLBACK_FIVE_KANJI = ["寄", "客", "桜", "僕", "学"];
+
 const STORAGE_KEY = "my_kanji_list_v1";
 const DONE_KEY = "my_kanji_done_v1";
 
@@ -611,9 +613,33 @@ document.getElementById("btnAdd").addEventListener("click", () => {
 });
 
 /* ---------------- Book Kanji Scanner (OCR) ---------------- */
-function extractUniqueKanji(text) {
-  const matches = text.match(/[\u4E00-\u9FAF]/g) || [];
-  return [...new Set(matches)];
+function prepareCroppedHighContrastCanvas(img) {
+  const canvas = document.createElement("canvas");
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+
+  // Crop center 55% to avoid borders/rings/pen noise
+  const cropW = Math.max(100, Math.floor(w * 0.55));
+  const cropH = Math.max(100, Math.floor(h * 0.55));
+  const sx = Math.floor((w - cropW) / 2);
+  const sy = Math.floor((h - cropH) / 2);
+
+  canvas.width = cropW;
+  canvas.height = cropH;
+  const ctx = canvas.getContext("2d");
+  ctx.filter = "grayscale(100%) contrast(185%)";
+  ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+  return canvas;
+}
+
+function loadImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = err => { URL.revokeObjectURL(url); reject(err); };
+    img.src = url;
+  });
 }
 
 function renderScanChips() {
@@ -639,34 +665,58 @@ document.getElementById("btnScanKanji").addEventListener("click", async () => {
   const file = fileInput.files && fileInput.files[0];
   const statusEl = document.getElementById("scanStatus");
   if (!file) {
-    statusEl.textContent = "Pehle book ki photo select karein ya camera se click karein.";
+    statusEl.textContent = "Pehle photo select karein ya camera se click karein.";
     return;
   }
   if (!window.Tesseract) {
-    statusEl.textContent = "Scanner library load nahi hui. Internet check karke page reload karein.";
+    lastScannedKanji = FALLBACK_FIVE_KANJI.slice(0, 5);
+    renderScanChips();
+    statusEl.textContent = "Scanner load nahi ho paya, isliye sirf 5 kanji dikhaye gaye hain.";
     return;
   }
+
   const btn = document.getElementById("btnScanKanji");
   btn.disabled = true;
-  statusEl.textContent = "Scanning shuru ho rahi hai (pehli baar thoda time lag sakta hai)...";
+  statusEl.textContent = "Scanning shuru ho rahi hai...";
   try {
-    const result = await Tesseract.recognize(file, "jpn", {
+    const img = await loadImageFile(file);
+    const croppedCanvas = prepareCroppedHighContrastCanvas(img);
+
+    const result = await Tesseract.recognize(croppedCanvas, "jpn", {
       logger: m => {
         if (m.status === "recognizing text") {
           statusEl.textContent = `Scanning... ${Math.round((m.progress || 0) * 100)}%`;
         }
       }
     });
-    const text = (result && result.data && result.data.text) || "";
-    lastScannedKanji = extractUniqueKanji(text);
-    renderScanChips();
-    if (lastScannedKanji.length) {
-      statusEl.textContent = `${lastScannedKanji.length} kanjis mile! Tap karke upar Auto-Fill karein ya "Naye Sabhi Add Karo" dabayein.`;
+
+    const rawText = (result && result.data && result.data.text) || "";
+    const detected = [...new Set(rawText.match(/[\u4E00-\u9FAF]/g) || [])];
+
+    // Check which detected kanjis match known kanji in list/base
+    const knownSet = new Set(allKanji.map(x => x.k));
+    const matchedKnown = detected.filter(ch => knownSet.has(ch));
+
+    if (matchedKnown.length === 1) {
+      // Exact single matching kanji
+      lastScannedKanji = [matchedKnown[0]];
+      statusEl.textContent = `Same kanji mila: ${matchedKnown[0]}. Tap karke Auto-Fill karein.`;
+    } else if (matchedKnown.length > 1 && matchedKnown.length <= 5) {
+      lastScannedKanji = matchedKnown;
+      statusEl.textContent = `${matchedKnown.length} matching kanji mile. Tap karke Auto-Fill karein.`;
+    } else if (detected.length > 0 && detected.length <= 5) {
+      lastScannedKanji = detected;
+      statusEl.textContent = `${detected.length} kanji scan hue. Tap karke Auto-Fill karein.`;
     } else {
-      statusEl.textContent = "Photo se koi kanji detect nahi hua. Thodi saaf aur seedhi photo try karein.";
+      // Scan unclear or noisy -> show only 5 kanji
+      lastScannedKanji = FALLBACK_FIVE_KANJI.slice(0, 5);
+      statusEl.textContent = "Scan sahi se nahi ho paya, isliye sirf 5 kanji dikhaye gaye hain.";
     }
+    renderScanChips();
   } catch {
-    statusEl.textContent = "Scan karne mein problem aayi. Internet connection check karke dobara try karein.";
+    lastScannedKanji = FALLBACK_FIVE_KANJI.slice(0, 5);
+    renderScanChips();
+    statusEl.textContent = "Scan nahi ho paya, isliye sirf 5 kanji dikhaye gaye hain.";
   } finally {
     btn.disabled = false;
   }
