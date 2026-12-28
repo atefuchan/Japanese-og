@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Kanji Stroke, List & Test</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   :root {
     --bg: #f6f7fb;
@@ -98,6 +99,7 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn-done { background: #fef9c3; color: #854d0e; border-color: #facc15; }
   .btn-done.is-done { background: #facc15; color: #1e2433; border-color: #ca8a04; }
@@ -136,6 +138,35 @@
     display: flex;
     flex-wrap: wrap;
     gap: 14px;
+  }
+
+  .chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .kanji-chip {
+    background: #eef2ff;
+    color: var(--ink);
+    border: 1px solid #c7d2fe;
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 1.35rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .kanji-chip:hover { border-color: var(--accent); }
+  .kanji-chip.exists {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: var(--muted);
+  }
+  .status-line {
+    font-size: 0.86rem;
+    color: var(--accent);
+    margin-top: 8px;
+    min-height: 1.2em;
   }
 
   .photo-grid {
@@ -264,16 +295,34 @@
       </div>
     </div>
 
+    <!-- Kanji Add + Auto-Fill -->
     <div class="card">
-      <h2>Kanji Add Karo</h2>
+      <h2>Kanji Add Karo (Auto-Fill ke saath)</h2>
       <div class="add-grid">
         <input id="inK" maxlength="1" placeholder="Kanji (jaise: 桜)">
+        <button class="btn" id="btnAutoFill" type="button">✨ Auto-Fill</button>
         <input id="inMean" placeholder="Matlab (jaise: flower)">
-        <input id="inKun" placeholder="Kunyomi (optional)">
-        <input id="inOn" placeholder="Onyomi (optional)">
+        <input id="inKun" placeholder="Kunyomi (auto)">
+        <input id="inOn" placeholder="Onyomi (auto)">
         <input id="inPage" type="number" min="1" value="32" placeholder="Page">
-        <button class="btn btn-primary" id="btnAdd">Add</button>
+        <button class="btn btn-primary" id="btnAdd" type="button">Add</button>
       </div>
+      <div class="status-line" id="autoFillStatus"></div>
+    </div>
+
+    <!-- Book Kanji Scanner (OCR) -->
+    <div class="card">
+      <h2>🔍 Book Kanji Scanner (Photo se Detect)</h2>
+      <div class="muted" style="margin-bottom:10px;">
+        Book ki saaf photo khichein ya select karein. Scanner saare kanjis nikal dega—kisi bhi kanji par tap karke auto-fill karein ya sab ek saath list mein add karein.
+      </div>
+      <div class="row">
+        <input id="scanInput" type="file" accept="image/*" capture="environment">
+        <button class="btn btn-primary" id="btnScanKanji" type="button">Scan Kanji</button>
+        <button class="btn hidden" id="btnAddAllScanned" type="button">➕ Naye Sabhi Add Karo (Page se)</button>
+      </div>
+      <div class="status-line" id="scanStatus"></div>
+      <div class="chip-wrap" id="scanResults"></div>
     </div>
 
     <div class="card">
@@ -440,6 +489,7 @@ let allKanji = [];
 let timers = [];
 let activeChar = "";
 let currentTestKanji = null;
+let lastScannedKanji = [];
 
 function saveDoneSet() {
   localStorage.setItem(DONE_KEY, JSON.stringify([...doneSet]));
@@ -503,18 +553,160 @@ function renderGrid() {
   `).join("");
 }
 
+/* ---------------- Auto-Fill from KanjiAPI.dev ---------------- */
+async function fetchKanjiInfo(ch) {
+  const res = await fetch(`https://kanjiapi.dev/v1/kanji/${encodeURIComponent(ch)}`);
+  if (!res.ok) throw new Error("Kanji nahi mila");
+  const data = await res.json();
+  return {
+    mean: (data.meanings || []).slice(0, 2).join(", "),
+    kun: (data.kun_readings || []).slice(0, 2).join(", "),
+    on: (data.on_readings || []).slice(0, 2).join(", ")
+  };
+}
+
+async function autoFillInput(ch) {
+  const statusEl = document.getElementById("autoFillStatus");
+  if (!ch) {
+    statusEl.textContent = "Pehle ek kanji type karein.";
+    return;
+  }
+  statusEl.textContent = `Fetching "${ch}"...`;
+  try {
+    const info = await fetchKanjiInfo(ch);
+    if (info.mean) document.getElementById("inMean").value = info.mean;
+    document.getElementById("inKun").value = info.kun;
+    document.getElementById("inOn").value = info.on;
+    statusEl.textContent = `"${ch}" auto-fill ho gaya! Page check karke Add dabayein.`;
+  } catch {
+    statusEl.textContent = `"${ch}" ka online data nahi mila. Manually type kar sakte hain.`;
+  }
+}
+
+document.getElementById("btnAutoFill").addEventListener("click", () => {
+  const k = document.getElementById("inK").value.trim();
+  autoFillInput(k);
+});
+
 document.getElementById("btnAdd").addEventListener("click", () => {
   const k = document.getElementById("inK").value.trim();
   const mean = document.getElementById("inMean").value.trim();
   const kun = document.getElementById("inKun").value.trim();
   const on = document.getElementById("inOn").value.trim();
   const page = Math.max(1, parseInt(document.getElementById("inPage").value, 10) || 32);
-  if (!k || !mean) return;
-  if (allKanji.some(x => x.k === k)) return;
+  if (!k || !mean) {
+    document.getElementById("autoFillStatus").textContent = "Kanji aur Matlab zaroori hai (Auto-Fill try karein).";
+    return;
+  }
+  if (allKanji.some(x => x.k === k)) {
+    document.getElementById("autoFillStatus").textContent = `"${k}" pehle se list mein hai.`;
+    return;
+  }
   customList.push({ k, kun, on, mean, page });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(customList));
   ["inK","inMean","inKun","inOn"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("autoFillStatus").textContent = `"${k}" add ho gaya!`;
   rebuild();
+  renderScanChips();
+});
+
+/* ---------------- Book Kanji Scanner (OCR) ---------------- */
+function extractUniqueKanji(text) {
+  const matches = text.match(/[\u4E00-\u9FAF]/g) || [];
+  return [...new Set(matches)];
+}
+
+function renderScanChips() {
+  const wrap = document.getElementById("scanResults");
+  const addAllBtn = document.getElementById("btnAddAllScanned");
+  if (!lastScannedKanji.length) {
+    wrap.innerHTML = "";
+    addAllBtn.classList.add("hidden");
+    return;
+  }
+  const newCount = lastScannedKanji.filter(ch => !allKanji.some(x => x.k === ch)).length;
+  addAllBtn.classList.toggle("hidden", newCount === 0);
+  addAllBtn.textContent = `➕ Naye Sabhi (${newCount}) Add Karo`;
+
+  wrap.innerHTML = lastScannedKanji.map(ch => {
+    const exists = allKanji.some(x => x.k === ch);
+    return `<button type="button" class="kanji-chip ${exists ? "exists" : ""}" data-scan-k="${ch}" title="${exists ? "List mein hai" : "Tap karke Auto-Fill karein"}">${ch}</button>`;
+  }).join("");
+}
+
+document.getElementById("btnScanKanji").addEventListener("click", async () => {
+  const fileInput = document.getElementById("scanInput");
+  const file = fileInput.files && fileInput.files[0];
+  const statusEl = document.getElementById("scanStatus");
+  if (!file) {
+    statusEl.textContent = "Pehle book ki photo select karein ya camera se click karein.";
+    return;
+  }
+  if (!window.Tesseract) {
+    statusEl.textContent = "Scanner library load nahi hui. Internet check karke page reload karein.";
+    return;
+  }
+  const btn = document.getElementById("btnScanKanji");
+  btn.disabled = true;
+  statusEl.textContent = "Scanning shuru ho rahi hai (pehli baar thoda time lag sakta hai)...";
+  try {
+    const result = await Tesseract.recognize(file, "jpn", {
+      logger: m => {
+        if (m.status === "recognizing text") {
+          statusEl.textContent = `Scanning... ${Math.round((m.progress || 0) * 100)}%`;
+        }
+      }
+    });
+    const text = (result && result.data && result.data.text) || "";
+    lastScannedKanji = extractUniqueKanji(text);
+    renderScanChips();
+    if (lastScannedKanji.length) {
+      statusEl.textContent = `${lastScannedKanji.length} kanjis mile! Tap karke upar Auto-Fill karein ya "Naye Sabhi Add Karo" dabayein.`;
+    } else {
+      statusEl.textContent = "Photo se koi kanji detect nahi hua. Thodi saaf aur seedhi photo try karein.";
+    }
+  } catch {
+    statusEl.textContent = "Scan karne mein problem aayi. Internet connection check karke dobara try karein.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("scanResults").addEventListener("click", e => {
+  const chip = e.target.closest("[data-scan-k]");
+  if (!chip) return;
+  const ch = chip.dataset.scanK;
+  document.getElementById("inK").value = ch;
+  document.getElementById("inK").scrollIntoView({ behavior: "smooth", block: "center" });
+  autoFillInput(ch);
+});
+
+document.getElementById("btnAddAllScanned").addEventListener("click", async () => {
+  const page = Math.max(1, parseInt(document.getElementById("inPage").value, 10) || 32);
+  const toAdd = lastScannedKanji.filter(ch => !allKanji.some(x => x.k === ch));
+  if (!toAdd.length) return;
+  const statusEl = document.getElementById("scanStatus");
+  const btn = document.getElementById("btnAddAllScanned");
+  btn.disabled = true;
+  let added = 0;
+  for (let i = 0; i < toAdd.length; i++) {
+    const ch = toAdd[i];
+    statusEl.textContent = `Auto-filling & adding ${i + 1}/${toAdd.length}: ${ch}...`;
+    try {
+      const info = await fetchKanjiInfo(ch);
+      if (info.mean) {
+        customList.push({ k: ch, kun: info.kun, on: info.on, mean: info.mean, page });
+        added++;
+      }
+    } catch {
+      // skip unknown kanji
+    }
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(customList));
+  rebuild();
+  renderScanChips();
+  btn.disabled = false;
+  statusEl.textContent = `${added} naye kanji auto-fill hokar Page ${page} par add ho gaye!`;
 });
 
 document.getElementById("pageFilter").addEventListener("change", renderGrid);
