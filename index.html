@@ -11,6 +11,7 @@
     --ink: #1e2433;
     --muted: #64748b;
     --accent: #3b5bfd;
+    --danger: #dc2626;
     --border: #e2e8f0;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -53,6 +54,17 @@
     grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     gap: 8px;
   }
+  .photo-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .photo-form input[type="text"] {
+    flex: 1;
+    min-width: 180px;
+  }
   .btn {
     border: 1px solid var(--border);
     background: #fff;
@@ -64,6 +76,7 @@
     cursor: pointer;
   }
   .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-danger { background: #fff; color: var(--danger); border-color: #fecaca; padding: 6px 10px; font-size: 0.8rem; }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
@@ -83,6 +96,41 @@
   .tile .sub { font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; }
   .tile .pg { font-size: 0.65rem; color: var(--accent); font-weight: 700; }
   .muted { color: var(--muted); font-size: 0.88rem; }
+
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    gap: 12px;
+  }
+  .photo-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+  }
+  .photo-card img {
+    width: 100%;
+    height: 130px;
+    object-fit: cover;
+    cursor: pointer;
+    background: #eef2ff;
+  }
+  .photo-meta {
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .photo-caption {
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   .modal-bg {
     position: fixed; inset: 0;
@@ -115,6 +163,13 @@
     border: 2px solid var(--accent); border-radius: 14px;
     background: #fff; touch-action: none; cursor: crosshair;
   }
+  .preview-full {
+    max-width: 100%;
+    max-height: 68vh;
+    border-radius: 12px;
+    display: block;
+    margin: 12px auto 0;
+  }
 </style>
 </head>
 <body>
@@ -142,8 +197,23 @@
     </div>
     <div class="grid" id="kanjiGrid"></div>
   </div>
+
+  <!-- Photo Save Section -->
+  <div class="card">
+    <div class="row space-between" style="margin-bottom:10px;">
+      <h2 style="margin:0;">📷 Photo Save Karo</h2>
+      <span class="muted" id="photoCountLabel">0 photos</span>
+    </div>
+    <div class="photo-form">
+      <input id="photoInput" type="file" accept="image/*">
+      <input id="photoCaption" type="text" placeholder="Note / Kanji naam (optional)">
+      <button class="btn btn-primary" id="btnSavePhoto" type="button">Save Photo</button>
+    </div>
+    <div class="photo-grid" id="photoGrid"></div>
+  </div>
 </div>
 
+<!-- Kanji Modal -->
 <div id="modalBg" class="modal-bg hidden">
   <div class="modal">
     <div class="row space-between">
@@ -169,6 +239,17 @@
       <button class="btn btn-primary" id="btnReplay">▶ Dobara Chalao</button>
       <button class="btn" id="btnClearPad">Pad Clear</button>
     </div>
+  </div>
+</div>
+
+<!-- Photo Preview Modal -->
+<div id="photoModalBg" class="modal-bg hidden">
+  <div class="modal">
+    <div class="row space-between">
+      <strong id="photoModalTitle">Photo Preview</strong>
+      <button class="btn" id="btnClosePhotoModal">✕ Band</button>
+    </div>
+    <img id="photoModalImg" class="preview-full" alt="Saved photo">
   </div>
 </div>
 
@@ -358,7 +439,134 @@ document.getElementById("btnReplay").addEventListener("click", () => { if (activ
 document.getElementById("btnClose").addEventListener("click", () => { clearTimers(); document.getElementById("modalBg").classList.add("hidden"); });
 document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") { clearTimers(); e.target.classList.add("hidden"); } });
 
+/* ---------------- Photo Save (IndexedDB) ---------------- */
+const DB_NAME = "kanji_photo_db_v1";
+const STORE_NAME = "photos";
+let db = null;
+
+function openPhotoDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const database = e.target.result;
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        database.createObjectStore(STORE_NAME, { keyPath: "id", autoIncrement: true });
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+function fileToDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function savePhotoToDB(dataUrl, caption) {
+  if (!db) await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.add({ dataUrl, caption: caption || "Saved Photo", createdAt: Date.now() });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+async function getAllPhotos() {
+  if (!db) await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result.reverse());
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+async function deletePhotoFromDB(id) {
+  if (!db) await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+async function renderPhotos() {
+  const photos = await getAllPhotos();
+  document.getElementById("photoCountLabel").textContent = `${photos.length} photo${photos.length === 1 ? "" : "s"}`;
+  const grid = document.getElementById("photoGrid");
+  if (!photos.length) {
+    grid.innerHTML = `<div class="muted">Abhi koi photo save nahi hai. Upar se photo select karke save karein.</div>`;
+    return;
+  }
+  grid.innerHTML = photos.map(p => `
+    <div class="photo-card" data-id="${p.id}">
+      <img src="${p.dataUrl}" alt="${escapeHtml(p.caption)}" data-action="view">
+      <div class="photo-meta">
+        <span class="photo-caption" title="${escapeHtml(p.caption)}">${escapeHtml(p.caption)}</span>
+        <button class="btn btn-danger" type="button" data-action="delete" data-id="${p.id}">Delete</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+document.getElementById("btnSavePhoto").addEventListener("click", async () => {
+  const fileInput = document.getElementById("photoInput");
+  const captionInput = document.getElementById("photoCaption");
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) {
+    alert("Pehle ek photo select karein.");
+    return;
+  }
+  const dataUrl = await fileToDataURL(file);
+  await savePhotoToDB(dataUrl, captionInput.value.trim());
+  fileInput.value = "";
+  captionInput.value = "";
+  await renderPhotos();
+});
+
+document.getElementById("photoGrid").addEventListener("click", async e => {
+  const delBtn = e.target.closest('[data-action="delete"]');
+  if (delBtn) {
+    const id = Number(delBtn.dataset.id);
+    await deletePhotoFromDB(id);
+    await renderPhotos();
+    return;
+  }
+  const img = e.target.closest('img[data-action="view"]');
+  if (img) {
+    const card = img.closest(".photo-card");
+    const cap = card ? card.querySelector(".photo-caption").textContent : "Photo Preview";
+    document.getElementById("photoModalTitle").textContent = cap;
+    document.getElementById("photoModalImg").src = img.src;
+    document.getElementById("photoModalBg").classList.remove("hidden");
+  }
+});
+
+document.getElementById("btnClosePhotoModal").addEventListener("click", () => {
+  document.getElementById("photoModalBg").classList.add("hidden");
+});
+document.getElementById("photoModalBg").addEventListener("click", e => {
+  if (e.target.id === "photoModalBg") e.target.classList.add("hidden");
+});
+
 rebuild();
+openPhotoDB().then(renderPhotos);
 </script>
 </body>
 </html>
