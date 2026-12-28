@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kanji Stroke, List, Test, JLPT & Dictionary</title>
+<title>Kanji Stroke, List, Test, JLPT & JMdict</title>
 <style>
   :root {
     --bg: #f6f7fb;
@@ -223,6 +223,13 @@
   }
   .ex-list li { margin-bottom: 6px; }
 
+  .dict-idle-box {
+    border: 1px dashed #cbd5e1;
+    background: #f8fafc;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
   .dict-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -240,7 +247,7 @@
     align-items: baseline;
     gap: 8px;
   }
-  .dict-word { font-size: 1.3rem; font-weight: 800; }
+  .dict-word { font-size: 1.25rem; font-weight: 800; }
   .dict-badge {
     font-size: 0.72rem;
     font-weight: 700;
@@ -248,6 +255,7 @@
     border-radius: 999px;
     background: #eef2ff;
     color: var(--accent);
+    white-space: nowrap;
   }
   .dict-reading { font-size: 0.84rem; color: var(--muted); margin-top: 2px; }
   .dict-mean { font-size: 0.92rem; margin-top: 6px; font-weight: 600; }
@@ -367,7 +375,7 @@
     <button class="tab-btn active" id="tabList" type="button">📚 Kanji List & Photos</button>
     <button class="tab-btn" id="tabTest" type="button">✍️ Test Page</button>
     <button class="tab-btn" id="tabJlpt" type="button">🌐 JLPT N5–N1</button>
-    <button class="tab-btn" id="tabDict" type="button">📖 Badi Dictionary & Slang</button>
+    <button class="tab-btn" id="tabDict" type="button">📖 JMdict & Slang</button>
   </div>
 
   <!-- ================= PAGE 1: LIST & PHOTOS ================= -->
@@ -492,24 +500,37 @@
     </div>
   </div>
 
-  <!-- ================= PAGE 4: BADI DICTIONARY & SLANG PAGE ================= -->
+  <!-- ================= PAGE 4: JMDICT & SLANG PAGE ================= -->
   <div id="pageDict" class="hidden">
     <div class="card">
-      <h2>📖 Badi Japanese Dictionary (Anime Slang + Bolchaal + Words)</h2>
-      <div class="muted" style="margin-bottom:10px;">
-        Tartib (あ、い、う、え、お...) se shuru hone wale words, anime slang aur rozmarra ki bolchaal ke words dekhein.
+      <div class="row space-between" style="margin-bottom:8px;">
+        <h2 style="margin:0;">📖 JMdict Dictionary + Anime Slang (On-Demand)</h2>
+        <button class="btn btn-primary" id="btnLoadJmdict" type="button">⬇️ Load / Sync JMdict</button>
+      </div>
+      <div class="muted" style="margin-bottom:10px;" id="jmdictStatus">
+        JMdict data on-demand load aur cache hota hai. Screen par sab words ek saath render nahi honge—search ya filter karne par hi matching words dikhenge.
       </div>
       <div class="row" style="margin-bottom:8px;">
-        <input id="dictSearch" class="search-box" type="search" placeholder="🔍 Word, reading, slang ya matlab search karo...">
+        <input id="dictSearch" class="search-box" type="search" placeholder="🔍 Search karo: 'a', 'verb', 'slang', 'eat', '食べる', 'baka'...">
         <select id="dictCategoryFilter">
-          <option value="all">Sabhi Categories</option>
+          <option value="all">Category Chunein</option>
+          <option value="Verb">Verb (Verbs)</option>
           <option value="Anime Slang">Anime Slang</option>
           <option value="Bolchaal / Casual">Bolchaal / Casual</option>
-          <option value="Daily Word">Daily Word</option>
+          <option value="JMdict Word">JMdict Word</option>
         </select>
+        <button class="btn" id="btnResetDictFilter" type="button">Reset</button>
       </div>
       <div class="kana-bar" id="kanaBar"></div>
       <div class="muted" id="dictCount" style="margin-bottom:10px;"></div>
+      <div id="dictIdleGuide" class="dict-idle-box">
+        <strong>JMdict On-Demand Search Ready:</strong>
+        <div class="muted" style="margin-top:4px;">
+          • Search box mein <strong>a</strong>, <strong>verb</strong>, <strong>slang</strong>, English meaning, kana ya kanji likhein.<br>
+          • Ya <strong>あ–ん</strong> tartib / category chunein (top matching entries hi screen par render hongi taaki phone fast rahe).<br>
+          • Agar JMdict abhi tak cache nahi hua hai, toh <strong>⬇️ Load / Sync JMdict</strong> dabayein (ya search/filter karne par auto-load try hoga).
+        </div>
+      </div>
       <div class="dict-list" id="dictGrid"></div>
     </div>
   </div>
@@ -524,6 +545,7 @@
         <span class="muted" id="mInfo"></span>
       </div>
       <div class="row">
+        <button class="btn" id="btnAddModalToList" type="button">+ My List</button>
         <button class="btn btn-done" id="btnModalDone" type="button">Done 👍</button>
         <button class="btn" id="btnClose" type="button">✕ Band</button>
       </div>
@@ -611,7 +633,6 @@ const BASE_KANJI_RAW = [
   ["授","","ju","sikhana",31],["過","","ka","guzar jana",31],["簡","","kan","simple",31],["単","","tan","simple/single",31]
 ];
 
-/* Guaranteed non-empty fallback lists for N5..N1 so 0 kanji never happens */
 const JLPT_GUARANTEED_FALLBACK = {
   n5: ["一","二","三","四","五","六","七","八","九","十","百","千","万","円","日","月","火","水","木","金","土","本","人","子","女","男","目","口","耳","手","足","山","川","花","雨","空","気","大","小","中","上","下","前","後","右","左","東","西","南","北","学","校","先","生","車","行","来","食","飲","見","聞","話","読","書","時","間","年","今","何","友"],
   n4: ["会","同","事","自","社","発","者","行","去","新","作","思","通","強","言","府","度","野","動","京","員","立","開","手","力","問","代","明","動","知","理","体","田","欠","書","作","使","貸","借","始","終","歩","走","着","持","待","送","急","帰","働","曜","週","映","画","館","旅","駅","料","薬","病","院"],
@@ -621,31 +642,31 @@ const JLPT_GUARANTEED_FALLBACK = {
 };
 
 const KANJI_VOCAB = {
-  "行": ["行く (いく) — jaana", "旅行 (りょこう) — safar", "銀行 (ぎんこう) — bank"],
-  "食": ["食べる (たべる) — khaana", "食事 (しょくじ) — khaana/meal", "和食 (わしょく) — Japanese khana"],
-  "飲": ["飲む (のむ) — peena", "飲み物 (のみもの) — peene ki cheez"],
-  "見": ["見る (みる) — dekhna", "見学 (けんがく) — visit/study tour", "意見 (いけん) — raay/opinion"],
-  "読": ["読む (よむ) — padhna", "読書 (どくしょ) — reading"],
-  "書": ["書く (かく) — likhna", "辞書 (じしょ) — dictionary"],
-  "話": ["話す (はなす) — baat karna", "電話 (でんわ) — phone call", "会話 (かいわ) — guftagu"],
-  "聞": ["聞く (きく) — sunna/poochna", "新聞 (しんぶん) — akhbar"],
-  "買": ["買う (かう) — khareedna", "買い物 (かいもの) — shopping"],
-  "休": ["休む (やすむ) — aaram karna", "休み (やすみ) — chhutti"],
-  "学": ["学ぶ (まなぶ) — seekhna", "学校 (がっこう) — school", "学生 (がくせい) — student"],
-  "先": ["先生 (せんせい) — teacher", "先週 (せんしゅう) — pichhla hafta"],
-  "生": ["生きる (いきる) — jeena", "生活 (せいかつ) — zindagi/lifestyle", "誕生日 (たんじょうび) — birthday"],
-  "時": ["時間 (じかん) — waqt", "時計 (とけい) — ghadi"],
-  "日": ["今日 (きょう) — aaj", "毎日 (まいにち) — rozana", "日本 (にほん) — Japan"],
-  "月": ["今月 (こんげつ) — is mahine", "月曜日 (げつようび) — Monday"],
-  "水": ["水曜日 (すいようび) — Wednesday", "水道 (すいどう) — tap water"],
-  "火": ["火曜日 (かようび) — Tuesday", "花火 (はなび) — fireworks"],
-  "木": ["木曜日 (もくようび) — Thursday", "木星 (もくせい) — Jupiter"],
-  "金": ["金曜日 (きんようび) — Friday", "お金 (おかね) — paise"],
-  "土": ["土曜日 (どようび) — Saturday", "土地 (とち) — zameen"],
-  "人": ["日本人 (にほんじん) — Japanese log", "一人 (ひとり) — akela / 1 log"],
-  "車": ["電車 (でんしゃ) — train", "自動車 (じどうしゃ) — gaadi"],
-  "本": ["日本語 (にほんご) — Japanese bhasha", "本屋 (ほんや) — bookshop"],
-  "気": ["元気 (げんき) — fit/theek", "天気 (てんき) — mausam", "気持ち (きもち) — ehsaas"]
+  "行": ["行く (iku) — jaana", "旅行 (ryokou) — safar", "銀行 (ginkou) — bank"],
+  "食": ["食べる (taberu) — khaana", "食事 (shokuji) — khaana/meal", "和食 (washoku) — Japanese khana"],
+  "飲": ["飲む (nomu) — peena", "飲み物 (nomimono) — peene ki cheez"],
+  "見": ["見る (miru) — dekhna", "見学 (kengaku) — visit/study tour", "意見 (iken) — raay/opinion"],
+  "読": ["読む (yomu) — padhna", "読書 (dokusho) — reading"],
+  "書": ["書く (kaku) — likhna", "辞書 (jisho) — dictionary"],
+  "話": ["話す (hanasu) — baat karna", "電話 (denwa) — phone call", "会話 (kaiwa) — guftagu"],
+  "聞": ["聞く (kiku) — sunna/poochna", "新聞 (shinbun) — akhbar"],
+  "買": ["買う (kau) — khareedna", "買い物 (kaimono) — shopping"],
+  "休": ["休む (yasumu) — aaram karna", "休み (yasumi) — chhutti"],
+  "学": ["学ぶ (manabu) — seekhna", "学校 (gakkou) — school", "学生 (gakusei) — student"],
+  "先": ["先生 (sensei) — teacher", "先週 (senshuu) — pichhla hafta"],
+  "生": ["生きる (ikiru) — jeena", "生活 (seikatsu) — zindagi/lifestyle", "誕生日 (tanjoubi) — birthday"],
+  "時": ["時間 (jikan) — waqt", "時計 (tokei) — ghadi"],
+  "日": ["今日 (kyou) — aaj", "毎日 (mainichi) — rozana", "日本 (nihon) — Japan"],
+  "月": ["今月 (kongetsu) — is mahine", "月曜日 (getsuyoubi) — Monday"],
+  "水": ["水曜日 (suiyoubi) — Wednesday", "水道 (suidou) — tap water"],
+  "火": ["火曜日 (kayoubi) — Tuesday", "花火 (hanabi) — fireworks"],
+  "木": ["木曜日 (mokuyoubi) — Thursday", "木星 (mokusei) — Jupiter"],
+  "金": ["金曜日 (kinyoubi) — Friday", "お金 (okane) — paise"],
+  "土": ["土曜日 (doyoubi) — Saturday", "土地 (tochi) — zameen"],
+  "人": ["日本人 (nihonjin) — Japanese log", "一人 (hitori) — akela / 1 log"],
+  "車": ["電車 (densha) — train", "自動車 (jidousha) — gaadi"],
+  "本": ["日本語 (nihongo) — Japanese bhasha", "本屋 (honya) — bookshop"],
+  "気": ["元気 (genki) — fit/theek", "天気 (tenki) — mausam", "気持ち (kimochi) — ehsaas"]
 };
 
 const VERB_DATA = {
@@ -855,89 +876,45 @@ const VERB_DATA = {
   }
 };
 
-const KANA_GROUPS = ["all","あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ","た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ","ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","ん"];
+const KANA_GROUPS = ["あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ","た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ","ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","ん"];
 
-const DICTIONARY_ENTRIES = [
-  ["ありがとう", "ありがとう (arigatou)", "あ", "Daily Word", "Shukriya / Thank you."],
-  ["あかん", "あかん (akan)", "あ", "Bolchaal / Casual", "Kansai/casual: bekar hai / nahi chalega / no way."],
-  ["あざっす", "あざっす (azassu)", "あ", "Anime Slang", "'Arigatou gozaimasu' ka bahut short/casual slang."],
-  ["あつい", "熱い / 暑い (atsui)", "あ", "Daily Word", "Garam / passionate."],
-  ["あほ", "アホ (aho)", "あ", "Anime Slang", "Bewaqoof / silly (anime mein dost ko mazaak mein)."],
-  ["いける", "行ける (ikeru)", "い", "Bolchaal / Casual", "Ja sakte hain / badhiya hai / chalega."],
-  ["いっしょ", "一緒 (issho)", "い", "Daily Word", "Saath mein / together."],
-  ["いつのまに", "いつの間に (itsunomani)", "い", "Bolchaal / Casual", "Kab hi / pata hi nahi chala kab ho gaya."],
-  ["いや", "嫌 / いや (iya)", "い", "Daily Word", "Nafrat / pasand nahi / nahi."],
-  ["うざい", "うざい (uzai)", "う", "Anime Slang", "Annoying / pakau / dimaag kharab karne wala."],
-  ["うそ", "嘘 (uso)", "う", "Anime Slang", "Jhooth! / Mazak kar rahe ho? (Shock mein 'Uso?!')."],
-  ["うまい", "旨い / 上手い (umai)", "う", "Anime Slang", "Bahut swadisht (khana) ya bahut achha/skilled."],
-  ["うれしい", "嬉しい (ureshii)", "う", "Daily Word", "Khush / happy."],
-  ["えぐい", "えぐい (egui)", "え", "Anime Slang", "Extreme / crazy / zabardast ya shocking."],
-  ["えらい", "偉い / えらい (erai)", "え", "Bolchaal / Casual", "Shabash / great (ya Kansai mein 'thaka hua')."],
-  ["えん", "縁 / 円 (en)", "え", "Daily Word", "Connection/fate ya Japanese yen."],
-  ["おつかれ", "お疲れ (otsukare)", "お", "Bolchaal / Casual", "Mehnat ke liye shukriya / good job."],
-  ["おまえ", "お前 (omae)", "お", "Anime Slang", "Tu / tum (rough/casual, anime boys ya close friends mein)."],
-  ["おもしろい", "面白い (omoshiroi)", "お", "Daily Word", "Interesting / funny / dilchasp."],
-  ["おれ", "俺 (ore)", "お", "Anime Slang", "Main (masculine/casual 'I', anime mein bahut aam)."],
-  ["かわいい", "可愛い (kawaii)", "か", "Daily Word", "Pyara / cute."],
-  ["かっこいい", "かっこいい (kakkoii)", "か", "Bolchaal / Casual", "Cool / smart / dashing."],
-  ["かんぺき", "完璧 (kanpeki)", "か", "Daily Word", "Bilkul perfect."],
-  ["きもい", "キモい (kimoi)", "き", "Anime Slang", "'Kimochi warui' ka short slang: creepy / weird / ghinona."],
-  ["きもち", "気持ち (kimochi)", "き", "Daily Word", "Ehsaas / feeling / mood."],
-  ["きょう", "今日 (kyou)", "き", "Daily Word", "Aaj / today."],
-  ["くそ", "クソ / 糞 (kuso)", "く", "Anime Slang", "Damn / crap / bakwas (ghusse ya shock mein)."],
-  ["くるま", "車 (kuruma)", "く", "Daily Word", "Gaadi / car."],
-  ["けっこう", "結構 (kekkou)", "け", "Bolchaal / Casual", "Kaafi / achha hai / rehne do (polite refusal bhi)."],
-  ["けんか", "喧嘩 (kenka)", "け", "Daily Word", "Jhagda / ladai."],
-  ["こわい", "怖い (kowai)", "こ", "Daily Word", "Darna / scary."],
-  ["こんや", "今夜 (konya)", "こ", "Daily Word", "Aaj raat / tonight."],
-  ["さいこう", "最高 (saikou)", "さ", "Bolchaal / Casual", "Best / awesome / zabardast."],
-  ["さみしい", "寂しい (samishii)", "さ", "Daily Word", "Akela / lonely."],
-  ["しらん", "知らん (shiran)", "し", "Bolchaal / Casual", "'Shiranai' ka casual/Kansai roop: mujhe nahi pata."],
-  ["しんじる", "信じる (shinjiru)", "し", "Daily Word", "Bharosa karna / believe."],
+/* Curated Slang + Casual + Verb fallback entries */
+const LOCAL_SLANG_AND_WORDS = [
+  ["あざっす", "あざっす (azassu)", "あ", "Anime Slang", "'Arigatou gozaimasu' ka short/casual slang."],
+  ["あほ", "アホ (aho)", "あ", "Anime Slang", "Bewaqoof / silly (anime slang)."],
+  ["うざい", "うざい (uzai)", "う", "Anime Slang", "Annoying / pakau slang."],
+  ["うそ", "嘘 (uso)", "う", "Anime Slang", "Jhooth! / Mazak kar rahe ho?"],
+  ["えぐい", "えぐい (egui)", "え", "Anime Slang", "Extreme / crazy / zabardast slang."],
+  ["おまえ", "お前 (omae)", "お", "Anime Slang", "Tu / tum (rough/casual anime slang)."],
+  ["おれ", "俺 (ore)", "お", "Anime Slang", "Main (casual masculine 'I', anime slang)."],
+  ["きもい", "キモい (kimoi)", "き", "Anime Slang", "Creepy / weird / ghinona slang."],
+  ["くそ", "クソ / 糞 (kuso)", "く", "Anime Slang", "Damn / crap / bakwas slang."],
   ["すごい", "凄い (sugoi)", "す", "Anime Slang", "Gazab / amazing / bahut zyada."],
-  ["すき", "好き (suki)", "す", "Daily Word", "Pasand / like / love."],
-  ["せんせい", "先生 (sensei)", "せ", "Daily Word", "Teacher / guru / master."],
-  ["そう", "そう (sou)", "そ", "Bolchaal / Casual", "Haan / aisa hi / right."],
+  ["なまいき", "生意気 (namaiki)", "な", "Anime Slang", "Badtamiz / over-smart slang."],
+  ["ばか", "バカ / 馬鹿 (baka)", "は", "Anime Slang", "Bewaqoof / idiot (anime slang)."],
+  ["まじ", "マジ / 真面目 (maji)", "ま", "Anime Slang", "Sach mein! / Serious? (Anime & youth slang)."],
+  ["やばい", "ヤバい (yabai)", "や", "Anime Slang", "Khatarnak / crazy / mushkil ya awesome slang."],
+  ["りょうかい", "了解 (ryoukai)", "り", "Anime Slang", "Samajh gaya! / Roger that (anime slang)."],
+  ["あかん", "あかん (akan)", "あ", "Bolchaal / Casual", "Bekar hai / nahi chalega / no way."],
+  ["いつのまに", "いつの間に (itsunomani)", "い", "Bolchaal / Casual", "Kab hi / pata hi nahi chala kab ho gaya."],
+  ["おつかれ", "お疲れ (otsukare)", "お", "Bolchaal / Casual", "Mehnat ke liye shukriya / good job."],
+  ["けっこう", "結構 (kekkou)", "け", "Bolchaal / Casual", "Kaafi / achha hai / rehne do."],
+  ["しらん", "知らん (shiran)", "し", "Bolchaal / Casual", "'Shiranai' ka casual roop: mujhe nahi pata."],
   ["そっか", "そっか (sokka)", "そ", "Bolchaal / Casual", "'Sou ka' ka casual roop: achha, samajh gaya."],
-  ["だいじょうぶ", "大丈夫 (daijoubu)", "た", "Daily Word", "Theek hai / no problem / okay."],
-  ["たべる", "食べる (taberu)", "た", "Daily Word", "Khaana / to eat."],
-  ["ちがう", "違う (chigau)", "ち", "Bolchaal / Casual", "Galat / alag hai / aisa nahi hai."],
-  ["ちゃっかり", "ちゃっかり (chakkari)", "ち", "Bolchaal / Casual", "Chalaaki se apna kaam nikal lene wala."],
-  ["つよい", "強い (tsuyoi)", "つ", "Daily Word", "Taqatwar / strong."],
-  ["てきとう", "適当 (tekitou)", "て", "Bolchaal / Casual", "Andaza / casual / jaise-taise ya random."],
-  ["ともだち", "友達 (tomodachi)", "と", "Daily Word", "Dost / friend."],
   ["なんで", "何で (nande)", "な", "Bolchaal / Casual", "'Naze' ka casual roop: kyun?"],
-  ["なまいき", "生意気 (namaiki)", "な", "Anime Slang", "Badtamiz / over-smart / attitude dikhane wala."],
-  ["にほんご", "日本語 (nihongo)", "に", "Daily Word", "Japanese bhasha."],
-  ["ねむい", "眠い (nemui)", "ね", "Daily Word", "Neend aa rahi hai / sleepy."],
-  ["のむ", "飲む (nomu)", "の", "Daily Word", "Peena / to drink."],
-  ["ばか", "バカ / 馬鹿 (baka)", "は", "Anime Slang", "Bewaqoof / idiot (anime mein bahut common)."],
-  ["はやい", "早い / 速い (hayai)", "は", "Daily Word", "Jaldi ya tez."],
   ["ひま", "暇 (hima)", "ひ", "Bolchaal / Casual", "Free time / khaali baitha hona."],
-  ["ふつう", "普通 (futsuu)", "ふ", "Daily Word", "Normal / aam."],
-  ["へた", "下手 (heta)", "へ", "Daily Word", "Kisi kaam mein kachcha / unskilled."],
-  ["ほんと", "本当 (honto)", "ほ", "Bolchaal / Casual", "'Hontou' ka casual roop: sach mein? / really?"],
-  ["まじ", "マジ / 真面目 (maji)", "ま", "Anime Slang", "Sach mein! / Serious? (Anime & youth slang mein super common)."],
-  ["まる", "丸 (maru)", "ま", "Daily Word", "Gol / circle / sahi (✓)."],
-  ["みる", "見る (miru)", "み", "Daily Word", "Dekhna / to see or watch."],
+  ["ほんと", "本当 (honto)", "ほ", "Bolchaal / Casual", "'Hontou' ka casual roop: sach mein?"],
   ["むり", "無理 (muri)", "む", "Bolchaal / Casual", "Namumkin / out of limit / nahi ho sakta."],
   ["めんどう", "面倒 (mendou)", "め", "Bolchaal / Casual", "Jhanjhat / pareshani / mehnat ka kaam."],
-  ["もっと", "もっと (motto)", "も", "Daily Word", "Aur zyada / more."],
-  ["やばい", "ヤバい (yabai)", "や", "Anime Slang", "Khatarnak / crazy / mushkil ya awesome (context ke hisaab se)."],
-  ["ゆっくり", "ゆっくり (yukkuri)", "ゆ", "Daily Word", "Dheere se / aaram se."],
-  ["よわい", "弱い (yowai)", "よ", "Daily Word", "Kamzor / weak."],
-  ["らく", "楽 (raku)", "ら", "Daily Word", "Aasan / comfortable / maza."],
-  ["りょうかい", "了解 (ryoukai)", "り", "Anime Slang", "Samajh gaya! / Roger that / copy that."],
-  ["るす", "留守 (rusu)", "る", "Daily Word", "Ghar par koi na hona / away from home."],
-  ["れんしゅう", "練習 (renshuu)", "れ", "Daily Word", "Abhyaas / practice."],
-  ["ろく", "六 / 碌 (roku)", "ろ", "Daily Word", "Chhe (6) ya achha/theek."],
-  ["わかる", "分かる (wakaru)", "わ", "Daily Word", "Samajhna / understand."],
-  ["んー", "んー (n-)", "ん", "Bolchaal / Casual", "Hmm... sochne ka casual awaaz."]
+  ["ゆっくり", "ゆっくり (yukkuri)", "ゆ", "Bolchaal / Casual", "Dheere se / aaram se."]
 ];
 
 const STORAGE_KEY = "my_kanji_list_v1";
 const DONE_KEY = "my_kanji_done_v1";
 const JLPT_CACHE_KEY = "my_jlpt_cache_v1";
+const DB_NAME = "kanji_photo_db_v1";
+const PHOTO_STORE = "photos";
+const JMDICT_STORE = "jmdict_entries";
 
 let customList = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
 let doneSet = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || "[]"));
@@ -945,10 +922,15 @@ let jlptCache = JSON.parse(localStorage.getItem(JLPT_CACHE_KEY) || "{}");
 let allKanji = [];
 let jlptCurrentItems = [];
 let activeJlptLevel = "n5";
-let selectedKana = "all";
+let selectedKana = "";
 let timers = [];
+let activeItem = null;
 let activeChar = "";
 let currentTestKanji = null;
+let jmdictEntries = [...LOCAL_SLANG_AND_WORDS];
+let jmdictLoadedFromNet = false;
+let jmdictLoading = false;
+let db = null;
 
 function saveDoneSet() {
   localStorage.setItem(DONE_KEY, JSON.stringify([...doneSet]));
@@ -972,6 +954,21 @@ function toggleDone(ch) {
   syncModalDoneBtn();
   syncTestDoneBtn();
   updateTestStats();
+}
+
+function addKanjiToCustomList(item) {
+  if (!item || !item.k) return false;
+  if (allKanji.some(x => x.k === item.k)) return false;
+  customList.push({
+    k: item.k,
+    kun: item.kun || "",
+    on: item.on || "",
+    mean: item.mean || "Kanji",
+    page: typeof item.page === "number" ? item.page : 32
+  });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(customList));
+  rebuild();
+  return true;
 }
 
 function rebuild() {
@@ -1172,21 +1169,36 @@ function syncModalDoneBtn() {
   btn.textContent = done ? "Done 👍 ✓" : "Done 👍";
 }
 
+function syncModalAddBtn() {
+  const btn = document.getElementById("btnAddModalToList");
+  if (!activeChar) return;
+  const exists = allKanji.some(x => x.k === activeChar);
+  btn.disabled = exists;
+  btn.textContent = exists ? "In My List ✓" : "+ My List";
+}
+
 document.getElementById("btnModalDone").addEventListener("click", () => {
   if (activeChar) toggleDone(activeChar);
+});
+
+document.getElementById("btnAddModalToList").addEventListener("click", () => {
+  if (!activeItem) return;
+  if (addKanjiToCustomList(activeItem)) {
+    syncModalAddBtn();
+  }
 });
 
 function renderModalVocabAndVerb(ch) {
   const vocabBox = document.getElementById("mVocabList");
   const curatedVocab = KANJI_VOCAB[ch] || [];
-  const dictMatches = DICTIONARY_ENTRIES
+  const dictMatches = jmdictEntries
     .filter(d => d[1].includes(ch))
     .slice(0, 4)
     .map(d => `${d[1]} — ${d[4]}`);
 
   const mergedVocab = [...new Set([...curatedVocab, ...dictMatches])];
   if (!mergedVocab.length) {
-    mergedVocab.push(`${ch}を含む単語 (kanji word) — dictionary mein check karein`);
+    mergedVocab.push(`${ch}を含む単語 (kanji word) — JMdict tab mein search karein`);
   }
   vocabBox.innerHTML = mergedVocab.map(v => `<div class="vocab-chip">${escapeHtml(v)}</div>`).join("");
 
@@ -1225,12 +1237,14 @@ function renderModalVocabAndVerb(ch) {
 }
 
 function openKanjiModal(item) {
+  activeItem = item;
   activeChar = item.k;
   document.getElementById("mChar").textContent = item.k;
   document.getElementById("mInfo").textContent = ` — ${item.mean || "Kanji"} (${item.tag || "Page " + item.page})`;
   document.getElementById("mKun").textContent = item.kun || "—";
   document.getElementById("mOn").textContent = item.on || "—";
   syncModalDoneBtn();
+  syncModalAddBtn();
   renderModalVocabAndVerb(item.k);
   document.getElementById("modalBg").classList.remove("hidden");
   modalPad.reset(item.k);
@@ -1297,7 +1311,7 @@ document.getElementById("tabTest").addEventListener("click", () => switchTab("te
 document.getElementById("tabJlpt").addEventListener("click", () => switchTab("jlpt"));
 document.getElementById("tabDict").addEventListener("click", () => switchTab("dict"));
 
-/* ---------------- JLPT N5-N1 (Multi-Source + Cache + Guaranteed List) ---------------- */
+/* ---------------- JLPT N5-N1 ---------------- */
 function buildJlptItemsFromChars(level, chars) {
   const upper = level.toUpperCase();
   return chars.map(ch => {
@@ -1315,7 +1329,6 @@ function buildJlptItemsFromChars(level, chars) {
 
 async function fetchJlptCharsFromSources(level) {
   const num = level.replace("n", "");
-  // Source 1: KanjiAPI.dev
   try {
     const res = await fetch(`https://kanjiapi.dev/v1/kanji/jlpt-${level}`);
     if (res.ok) {
@@ -1324,7 +1337,6 @@ async function fetchJlptCharsFromSources(level) {
     }
   } catch {}
 
-  // Source 2: GitHub raw dataset (kanjiapi / jlpt kanji json)
   const mirrorUrls = [
     `https://raw.githubusercontent.com/jamsinclair/kanji-data/master/jlpt-n${num}.json`,
     `https://cdn.jsdelivr.net/gh/jamsinclair/kanji-data@master/jlpt-n${num}.json`
@@ -1395,38 +1407,227 @@ document.getElementById("btnRefreshJlptCache").addEventListener("click", () => {
   loadJlptLevel(activeJlptLevel, true);
 });
 
-/* ---------------- Badi Dictionary & Slang (Kana Tartib) ---------------- */
+/* ---------------- JMdict Loader + Cache + On-Demand Smart Search ---------------- */
+function getKanaGroupFromReading(str) {
+  if (!str) return "あ";
+  const first = str.trim()[0];
+  if (!first) return "あ";
+  const code = first.charCodeAt(0);
+  // Katakana to Hiragana normalization for grouping
+  const hira = (code >= 0x30A1 && code <= 0x30F6)
+    ? String.fromCharCode(code - 0x60)
+    : first;
+
+  const map = {
+    "あ":"あ","い":"い","う":"う","え":"え","お":"お",
+    "か":"か","が":"か","き":"き","ぎ":"き","く":"く","ぐ":"く","け":"け","げ":"け","こ":"こ","ご":"こ",
+    "さ":"さ","ざ":"さ","し":"し","じ":"し","す":"す","ず":"す","せ":"せ","ぜ":"せ","そ":"そ","ぞ":"そ",
+    "た":"た","だ":"た","ち":"ち","ぢ":"ち","つ":"つ","づ":"つ","っ":"つ","て":"て","で":"て","と":"と","ど":"と",
+    "な":"な","に":"に","ぬ":"ぬ","ね":"ね","の":"の",
+    "は":"は","ば":"は","ぱ":"は","ひ":"ひ","び":"ひ","ぴ":"ひ","ふ":"ふ","ぶ":"ふ","ぷ":"ふ","へ":"へ","べ":"へ","ぺ":"へ","ほ":"ほ","ぼ":"ほ","ぽ":"ほ",
+    "ま":"ま","み":"み","む":"む","め":"め","も":"も",
+    "や":"や","ゃ":"や","ゆ":"ゆ","ゅ":"ゆ","よ":"よ","ょ":"よ",
+    "ら":"ら","り":"り","る":"る","れ":"れ","ろ":"ろ",
+    "わ":"わ","ゐ":"わ","ゑ":"わ","を":"わ",
+    "ん":"ん"
+  };
+  return map[hira] || "あ";
+}
+
+function parseJmdictSimplifiedData(jsonData) {
+  const wordsArr = Array.isArray(jsonData)
+    ? jsonData
+    : (Array.isArray(jsonData && jsonData.words) ? jsonData.words : []);
+
+  const parsed = [];
+  const limit = Math.min(wordsArr.length, 45000);
+
+  for (let i = 0; i < limit; i++) {
+    const w = wordsArr[i];
+    if (!w) continue;
+    const kanjiText = (w.kanji && w.kanji[0] && w.kanji[0].text) ? w.kanji[0].text : "";
+    const kanaText = (w.kana && w.kana[0] && w.kana[0].text) ? w.kana[0].text : "";
+    const headword = kanjiText || kanaText;
+    if (!headword) continue;
+
+    const posList = [];
+    const glosses = [];
+    if (Array.isArray(w.sense)) {
+      for (const s of w.sense) {
+        if (Array.isArray(s.partOfSpeech)) posList.push(...s.partOfSpeech);
+        if (Array.isArray(s.gloss)) {
+          for (const g of s.gloss) {
+            const txt = typeof g === "string" ? g : (g && g.text ? g.text : "");
+            if (txt) glosses.push(txt);
+          }
+        }
+      }
+    }
+    if (!glosses.length) continue;
+
+    const isVerb = posList.some(p => /^v\d|^vk|^vz|^vs/i.test(p));
+    const category = isVerb ? "Verb" : "JMdict Word";
+    const group = getKanaGroupFromReading(kanaText || headword);
+    const display = kanaText && kanjiText && kanaText !== kanjiText
+      ? `${kanjiText} (${kanaText})`
+      : headword;
+    const meaning = glosses.slice(0, 3).join("; ");
+
+    parsed.push([headword, display, group, category, meaning]);
+  }
+
+  return parsed;
+}
+
+async function saveJmdictToDB(entries) {
+  if (!db) await openAppDB();
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(JMDICT_STORE, "readwrite");
+      const store = tx.objectStore(JMDICT_STORE);
+      store.clear();
+      store.put({ id: "jmdict_v1", entries, savedAt: Date.now() });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function loadJmdictFromDB() {
+  if (!db) await openAppDB();
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(JMDICT_STORE, "readonly");
+      const store = tx.objectStore(JMDICT_STORE);
+      const req = store.get("jmdict_v1");
+      req.onsuccess = () => resolve(req.result ? req.result.entries : null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function fetchAndLoadJmdict(forceDownload = false) {
+  if (jmdictLoading) return;
+  const statusEl = document.getElementById("jmdictStatus");
+  const btn = document.getElementById("btnLoadJmdict");
+
+  if (!forceDownload) {
+    const cached = await loadJmdictFromDB();
+    if (Array.isArray(cached) && cached.length > 0) {
+      jmdictEntries = [...LOCAL_SLANG_AND_WORDS, ...cached];
+      jmdictLoadedFromNet = true;
+      statusEl.textContent = `JMdict cached data ready (${cached.length.toLocaleString()} JMdict entries + anime slang).`;
+      return;
+    }
+  }
+
+  jmdictLoading = true;
+  if (btn) btn.disabled = true;
+  statusEl.textContent = "JMdict JSON mirror se entries fetch ho rahi hain...";
+
+  const urls = [
+    "https://cdn.jsdelivr.net/gh/scriptin/jmdict-simplified@master/jmdict-eng-common-3.5.0.json",
+    "https://raw.githubusercontent.com/scriptin/jmdict-simplified/master/jmdict-eng-common-3.5.0.json"
+  ];
+
+  let loaded = false;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const parsed = parseJmdictSimplifiedData(json);
+      if (parsed.length > 0) {
+        await saveJmdictToDB(parsed);
+        jmdictEntries = [...LOCAL_SLANG_AND_WORDS, ...parsed];
+        jmdictLoadedFromNet = true;
+        loaded = true;
+        statusEl.textContent = `JMdict load aur cache ho gaya (${parsed.length.toLocaleString()} entries).`;
+        break;
+      }
+    } catch {}
+  }
+
+  if (!loaded) {
+    statusEl.textContent = "JMdict online fetch nahi hua; local slang + casual + verb entries active hain.";
+  }
+
+  jmdictLoading = false;
+  if (btn) btn.disabled = false;
+  renderDictionary();
+}
+
 function initKanaBar() {
   document.getElementById("kanaBar").innerHTML = KANA_GROUPS.map(k => `
-    <button type="button" class="kana-btn ${selectedKana === k ? "active" : ""}" data-kana="${k}">
-      ${k === "all" ? "Sabhi (あ–ん)" : k}
-    </button>
+    <button type="button" class="kana-btn ${selectedKana === k ? "active" : ""}" data-kana="${k}">${k}</button>
   `).join("");
 }
 
-function renderDictionary() {
+async function renderDictionary() {
   const q = document.getElementById("dictSearch").value.trim().toLowerCase();
   const cat = document.getElementById("dictCategoryFilter").value;
+  const hasKana = Boolean(selectedKana);
+  const hasCat = cat !== "all";
+  const hasQuery = q.length > 0;
 
-  const filtered = DICTIONARY_ENTRIES.filter(([kanaWord, display, group, category, meaning]) => {
-    const okKana = selectedKana === "all" || group === selectedKana;
-    const okCat = cat === "all" || category === cat;
-    const okQ = !q ||
-      kanaWord.toLowerCase().includes(q) ||
-      display.toLowerCase().includes(q) ||
-      meaning.toLowerCase().includes(q) ||
-      category.toLowerCase().includes(q);
-    return okKana && okCat && okQ;
-  });
-
-  document.getElementById("dictCount").textContent = `${filtered.length} words dikh rahe hain`;
   const grid = document.getElementById("dictGrid");
-  if (!filtered.length) {
-    grid.innerHTML = `<div class="muted">Is search ya tartib mein koi word nahi mila.</div>`;
+  const guide = document.getElementById("dictIdleGuide");
+  const countEl = document.getElementById("dictCount");
+
+  if (!hasQuery && !hasCat && !hasKana) {
+    guide.classList.remove("hidden");
+    countEl.textContent = `Available entries: ${jmdictEntries.length.toLocaleString()} (on-demand mode — sab cards ek saath render nahi honge)`;
+    grid.innerHTML = "";
     return;
   }
 
-  grid.innerHTML = filtered.map(([kanaWord, display, group, category, meaning]) => `
+  if (!jmdictLoadedFromNet && !jmdictLoading) {
+    await fetchAndLoadJmdict(false);
+  }
+
+  guide.classList.add("hidden");
+
+  const filtered = jmdictEntries.filter(([kanaWord, display, group, category, meaning]) => {
+    const okKana = !hasKana || group === selectedKana;
+    const okCat = !hasCat || category === cat;
+
+    let okQ = true;
+    if (hasQuery) {
+      if (q === "verb" || q === "verbs") {
+        okQ = category.toLowerCase().includes("verb");
+      } else if (q === "slang" || q === "anime slang" || q === "anime") {
+        okQ = category.toLowerCase().includes("slang");
+      } else if (q === "casual" || q === "bolchaal") {
+        okQ = category.toLowerCase().includes("casual");
+      } else {
+        okQ =
+          kanaWord.toLowerCase().includes(q) ||
+          display.toLowerCase().includes(q) ||
+          meaning.toLowerCase().includes(q) ||
+          category.toLowerCase().includes(q);
+      }
+    }
+
+    return okKana && okCat && okQ;
+  });
+
+  const maxDisplay = 120;
+  const shown = filtered.slice(0, maxDisplay);
+
+  countEl.textContent = filtered.length > maxDisplay
+    ? `${filtered.length.toLocaleString()} matches mile — pehle ${maxDisplay} cards dikh rahe hain (fast performance ke liye)`
+    : `${filtered.length.toLocaleString()} matching cards dikh rahe hain`;
+
+  if (!shown.length) {
+    grid.innerHTML = `<div class="muted">Is search ya filter ke liye koi word nahi mila.</div>`;
+    return;
+  }
+
+  grid.innerHTML = shown.map(([kanaWord, display, group, category, meaning]) => `
     <div class="dict-card">
       <div class="dict-head">
         <div class="dict-word">${escapeHtml(kanaWord)}</div>
@@ -1438,16 +1639,28 @@ function renderDictionary() {
   `).join("");
 }
 
+document.getElementById("btnLoadJmdict").addEventListener("click", () => {
+  fetchAndLoadJmdict(true);
+});
+
 document.getElementById("kanaBar").addEventListener("click", e => {
   const btn = e.target.closest("[data-kana]");
   if (!btn) return;
-  selectedKana = btn.dataset.kana;
+  const k = btn.dataset.kana;
+  selectedKana = selectedKana === k ? "" : k;
   document.querySelectorAll(".kana-btn").forEach(b => b.classList.toggle("active", b.dataset.kana === selectedKana));
   renderDictionary();
 });
 
 document.getElementById("dictSearch").addEventListener("input", renderDictionary);
 document.getElementById("dictCategoryFilter").addEventListener("change", renderDictionary);
+document.getElementById("btnResetDictFilter").addEventListener("click", () => {
+  selectedKana = "";
+  document.getElementById("dictSearch").value = "";
+  document.getElementById("dictCategoryFilter").value = "all";
+  document.querySelectorAll(".kana-btn").forEach(b => b.classList.remove("active"));
+  renderDictionary();
+});
 
 /* ---------------- Separate Test Page ---------------- */
 function updateTestStats() {
@@ -1514,18 +1727,17 @@ document.getElementById("btnTestReveal").addEventListener("click", () => {
   renderStrokeIntoBox(currentTestKanji.k, "testStrokeBox");
 });
 
-/* ---------------- Photo Save (IndexedDB) ---------------- */
-const DB_NAME = "kanji_photo_db_v1";
-const STORE_NAME = "photos";
-let db = null;
-
-function openPhotoDB() {
+/* ---------------- IndexedDB (Photos + JMdict Cache) ---------------- */
+function openAppDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = e => {
       const database = e.target.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME, { keyPath: "id", autoIncrement: true });
+      if (!database.objectStoreNames.contains(PHOTO_STORE)) {
+        database.createObjectStore(PHOTO_STORE, { keyPath: "id", autoIncrement: true });
+      }
+      if (!database.objectStoreNames.contains(JMDICT_STORE)) {
+        database.createObjectStore(JMDICT_STORE, { keyPath: "id" });
       }
     };
     req.onsuccess = e => { db = e.target.result; resolve(db); };
@@ -1543,10 +1755,10 @@ function fileToDataURL(file) {
 }
 
 async function savePhotoToDB(dataUrl, caption, createdAt = Date.now()) {
-  if (!db) await openPhotoDB();
+  if (!db) await openAppDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
+    const tx = db.transaction(PHOTO_STORE, "readwrite");
+    const store = tx.objectStore(PHOTO_STORE);
     const req = store.add({ dataUrl, caption: caption || "Saved Photo", createdAt });
     req.onsuccess = () => resolve(req.result);
     req.onerror = e => reject(e.target.error);
@@ -1554,10 +1766,10 @@ async function savePhotoToDB(dataUrl, caption, createdAt = Date.now()) {
 }
 
 async function getAllPhotos() {
-  if (!db) await openPhotoDB();
+  if (!db) await openAppDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readonly");
-    const store = tx.objectStore(STORE_NAME);
+    const tx = db.transaction(PHOTO_STORE, "readonly");
+    const store = tx.objectStore(PHOTO_STORE);
     const req = store.getAll();
     req.onsuccess = () => resolve(req.result.reverse());
     req.onerror = e => reject(e.target.error);
@@ -1565,10 +1777,10 @@ async function getAllPhotos() {
 }
 
 async function deletePhotoFromDB(id) {
-  if (!db) await openPhotoDB();
+  if (!db) await openAppDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    const store = tx.objectStore(STORE_NAME);
+    const tx = db.transaction(PHOTO_STORE, "readwrite");
+    const store = tx.objectStore(PHOTO_STORE);
     const req = store.delete(id);
     req.onsuccess = () => resolve();
     req.onerror = e => reject(e.target.error);
@@ -1734,7 +1946,16 @@ document.getElementById("importFileInput").addEventListener("change", async e =>
 
 initKanaBar();
 rebuild();
-openPhotoDB().then(renderPhotos);
+openAppDB().then(async () => {
+  await renderPhotos();
+  const cachedJm = await loadJmdictFromDB();
+  if (Array.isArray(cachedJm) && cachedJm.length > 0) {
+    jmdictEntries = [...LOCAL_SLANG_AND_WORDS, ...cachedJm];
+    jmdictLoadedFromNet = true;
+    document.getElementById("jmdictStatus").textContent =
+      `JMdict cached data ready (${cachedJm.length.toLocaleString()} JMdict entries + anime slang).`;
+  }
+});
 </script>
 </body>
 </html>
