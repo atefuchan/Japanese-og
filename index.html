@@ -550,13 +550,11 @@
       <button class="btn" id="btnClearPad" type="button">Pad Clear</button>
     </div>
 
-    <!-- Vocabulary / Words -->
     <div id="vocabSection">
       <h3>📚 Vocabulary / Words (熟語)</h3>
       <div class="vocab-list" id="mVocabList"></div>
     </div>
 
-    <!-- Verb Forms & 5 Examples (shown for verb kanjis) -->
     <div id="verbSection" class="hidden">
       <h3>🔄 Verb Ke Saare Forms</h3>
       <div class="forms-grid" id="mVerbForms"></div>
@@ -613,7 +611,15 @@ const BASE_KANJI_RAW = [
   ["授","","ju","sikhana",31],["過","","ka","guzar jana",31],["簡","","kan","simple",31],["単","","tan","simple/single",31]
 ];
 
-/* Common vocabulary words for kanjis */
+/* Guaranteed non-empty fallback lists for N5..N1 so 0 kanji never happens */
+const JLPT_GUARANTEED_FALLBACK = {
+  n5: ["一","二","三","四","五","六","七","八","九","十","百","千","万","円","日","月","火","水","木","金","土","本","人","子","女","男","目","口","耳","手","足","山","川","花","雨","空","気","大","小","中","上","下","前","後","右","左","東","西","南","北","学","校","先","生","車","行","来","食","飲","見","聞","話","読","書","時","間","年","今","何","友"],
+  n4: ["会","同","事","自","社","発","者","行","去","新","作","思","通","強","言","府","度","野","動","京","員","立","開","手","力","問","代","明","動","知","理","体","田","欠","書","作","使","貸","借","始","終","歩","走","着","持","待","送","急","帰","働","曜","週","映","画","館","旅","駅","料","薬","病","院"],
+  n3: ["政","議","民","連","対","部","合","市","内","相","定","回","選","米","実","化","当","由","感","全","基","成","得","名","機","仕","界","然","前","問","意","情","観","現","調","化","管","増","省","確","設","制","提","支","応","供","策","準","求","示","授","過","簡","単","続","練","習","説","験","考"],
+  n2: ["党","軍","局","挙","席","授","算","統","鮮","費","資","協","産","輸","税","査","審","判","警","容","訴","裁","刑","犯","禁","制","権","委","任","属","企","経","営","株","雇","賃","募","況","景","需","価","損","益","納","債","利","率","減","額","算","達","層","批","判","推","測","衝","突","犠","牲"],
+  n1: ["氏","皇","陛","爵","憲","詔","勅","朕","禄","藩","幕","府","征","討","陣","虜","囚","拷","刑","赦","惨","虐","慨","憤","嘆","憂","愁","悶","渇","飢","餓","疫","症","癌","腫","瘍","潰","壊","癒","療","診","脈","髄","臓","肝","腎","肺","胃","腸","脳","魂","霊","魔","妖","怪","幻","夢","醒","悟","禅"]
+};
+
 const KANJI_VOCAB = {
   "行": ["行く (いく) — jaana", "旅行 (りょこう) — safar", "銀行 (ぎんこう) — bank"],
   "食": ["食べる (たべる) — khaana", "食事 (しょくじ) — khaana/meal", "和食 (わしょく) — Japanese khana"],
@@ -642,7 +648,6 @@ const KANJI_VOCAB = {
   "気": ["元気 (げんき) — fit/theek", "天気 (てんき) — mausam", "気持ち (きもち) — ehsaas"]
 };
 
-/* Rich Verb Data: { dict, romaji, polite, past, neg, pastNeg, te, pot, vol, examples: [[jp, reading, meaning], ...] } */
 const VERB_DATA = {
   "行": {
     dict: "行く", romaji: "iku", polite: "行きます (ikimasu)",
@@ -681,7 +686,7 @@ const VERB_DATA = {
     ]
   },
   "見": {
-    dict: "見る", romaji: "miru", polite: "見ます (mimeasu / mimasu)",
+    dict: "見る", romaji: "miru", polite: "見ます (mimasu)",
     past: "見た (mita)", neg: "見ない (minai)", pastNeg: "見なかった (minakatta)",
     te: "見て (mite)", pot: "見られる (mirareru)", vol: "見よう (miyou — dekhte hain)",
     examples: [
@@ -850,128 +855,83 @@ const VERB_DATA = {
   }
 };
 
-/* Kana tartib (あ-ん starting groups) for the large Dictionary + Anime Slang */
 const KANA_GROUPS = ["all","あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ","た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ","ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","ん"];
 
 const DICTIONARY_ENTRIES = [
-  // あ
   ["ありがとう", "ありがとう (arigatou)", "あ", "Daily Word", "Shukriya / Thank you."],
   ["あかん", "あかん (akan)", "あ", "Bolchaal / Casual", "Kansai/casual: bekar hai / nahi chalega / no way."],
   ["あざっす", "あざっす (azassu)", "あ", "Anime Slang", "'Arigatou gozaimasu' ka bahut short/casual slang."],
   ["あつい", "熱い / 暑い (atsui)", "あ", "Daily Word", "Garam / passionate."],
   ["あほ", "アホ (aho)", "あ", "Anime Slang", "Bewaqoof / silly (anime mein dost ko mazaak mein)."],
-  // い
   ["いける", "行ける (ikeru)", "い", "Bolchaal / Casual", "Ja sakte hain / badhiya hai / chalega."],
   ["いっしょ", "一緒 (issho)", "い", "Daily Word", "Saath mein / together."],
   ["いつのまに", "いつの間に (itsunomani)", "い", "Bolchaal / Casual", "Kab hi / pata hi nahi chala kab ho gaya."],
   ["いや", "嫌 / いや (iya)", "い", "Daily Word", "Nafrat / pasand nahi / nahi."],
-  // う
   ["うざい", "うざい (uzai)", "う", "Anime Slang", "Annoying / pakau / dimaag kharab karne wala."],
   ["うそ", "嘘 (uso)", "う", "Anime Slang", "Jhooth! / Mazak kar rahe ho? (Shock mein 'Uso?!')."],
   ["うまい", "旨い / 上手い (umai)", "う", "Anime Slang", "Bahut swadisht (khana) ya bahut achha/skilled."],
   ["うれしい", "嬉しい (ureshii)", "う", "Daily Word", "Khush / happy."],
-  // え
   ["えぐい", "えぐい (egui)", "え", "Anime Slang", "Extreme / crazy / zabardast ya shocking."],
   ["えらい", "偉い / えらい (erai)", "え", "Bolchaal / Casual", "Shabash / great (ya Kansai mein 'thaka hua')."],
   ["えん", "縁 / 円 (en)", "え", "Daily Word", "Connection/fate ya Japanese yen."],
-  // お
   ["おつかれ", "お疲れ (otsukare)", "お", "Bolchaal / Casual", "Mehnat ke liye shukriya / good job."],
   ["おまえ", "お前 (omae)", "お", "Anime Slang", "Tu / tum (rough/casual, anime boys ya close friends mein)."],
   ["おもしろい", "面白い (omoshiroi)", "お", "Daily Word", "Interesting / funny / dilchasp."],
   ["おれ", "俺 (ore)", "お", "Anime Slang", "Main (masculine/casual 'I', anime mein bahut aam)."],
-  // か
   ["かわいい", "可愛い (kawaii)", "か", "Daily Word", "Pyara / cute."],
-  ["かこいい / かっこいい", "かっこいい (kakkoii)", "か", "Bolchaal / Casual", "Cool / smart / dashing."],
+  ["かっこいい", "かっこいい (kakkoii)", "か", "Bolchaal / Casual", "Cool / smart / dashing."],
   ["かんぺき", "完璧 (kanpeki)", "か", "Daily Word", "Bilkul perfect."],
-  // き
   ["きもい", "キモい (kimoi)", "き", "Anime Slang", "'Kimochi warui' ka short slang: creepy / weird / ghinona."],
   ["きもち", "気持ち (kimochi)", "き", "Daily Word", "Ehsaas / feeling / mood."],
   ["きょう", "今日 (kyou)", "き", "Daily Word", "Aaj / today."],
-  // く
   ["くそ", "クソ / 糞 (kuso)", "く", "Anime Slang", "Damn / crap / bakwas (ghusse ya shock mein)."],
   ["くるま", "車 (kuruma)", "く", "Daily Word", "Gaadi / car."],
-  // け
   ["けっこう", "結構 (kekkou)", "け", "Bolchaal / Casual", "Kaafi / achha hai / rehne do (polite refusal bhi)."],
   ["けんか", "喧嘩 (kenka)", "け", "Daily Word", "Jhagda / ladai."],
-  // こ
   ["こわい", "怖い (kowai)", "こ", "Daily Word", "Darna / scary."],
   ["こんや", "今夜 (konya)", "こ", "Daily Word", "Aaj raat / tonight."],
-  // さ
   ["さいこう", "最高 (saikou)", "さ", "Bolchaal / Casual", "Best / awesome / zabardast."],
   ["さみしい", "寂しい (samishii)", "さ", "Daily Word", "Akela / lonely."],
-  // し
   ["しらん", "知らん (shiran)", "し", "Bolchaal / Casual", "'Shiranai' ka casual/Kansai roop: mujhe nahi pata."],
   ["しんじる", "信じる (shinjiru)", "し", "Daily Word", "Bharosa karna / believe."],
-  // す
   ["すごい", "凄い (sugoi)", "す", "Anime Slang", "Gazab / amazing / bahut zyada."],
   ["すき", "好き (suki)", "す", "Daily Word", "Pasand / like / love."],
-  // せ
   ["せんせい", "先生 (sensei)", "せ", "Daily Word", "Teacher / guru / master."],
-  // そ
   ["そう", "そう (sou)", "そ", "Bolchaal / Casual", "Haan / aisa hi / right."],
   ["そっか", "そっか (sokka)", "そ", "Bolchaal / Casual", "'Sou ka' ka casual roop: achha, samajh gaya."],
-  // た
   ["だいじょうぶ", "大丈夫 (daijoubu)", "た", "Daily Word", "Theek hai / no problem / okay."],
   ["たべる", "食べる (taberu)", "た", "Daily Word", "Khaana / to eat."],
-  // ち
   ["ちがう", "違う (chigau)", "ち", "Bolchaal / Casual", "Galat / alag hai / aisa nahi hai."],
   ["ちゃっかり", "ちゃっかり (chakkari)", "ち", "Bolchaal / Casual", "Chalaaki se apna kaam nikal lene wala."],
-  // つ
   ["つよい", "強い (tsuyoi)", "つ", "Daily Word", "Taqatwar / strong."],
-  // て
   ["てきとう", "適当 (tekitou)", "て", "Bolchaal / Casual", "Andaza / casual / jaise-taise ya random."],
-  // と
   ["ともだち", "友達 (tomodachi)", "と", "Daily Word", "Dost / friend."],
-  // な
-  ["なんで", "何で (nande)", "な", "Bolchaal / Casual", "'Naze' ka casual roop: kyun?" ],
+  ["なんで", "何で (nande)", "な", "Bolchaal / Casual", "'Naze' ka casual roop: kyun?"],
   ["なまいき", "生意気 (namaiki)", "な", "Anime Slang", "Badtamiz / over-smart / attitude dikhane wala."],
-  // に
   ["にほんご", "日本語 (nihongo)", "に", "Daily Word", "Japanese bhasha."],
-  // ね
   ["ねむい", "眠い (nemui)", "ね", "Daily Word", "Neend aa rahi hai / sleepy."],
-  // の
   ["のむ", "飲む (nomu)", "の", "Daily Word", "Peena / to drink."],
-  // は
   ["ばか", "バカ / 馬鹿 (baka)", "は", "Anime Slang", "Bewaqoof / idiot (anime mein bahut common)."],
   ["はやい", "早い / 速い (hayai)", "は", "Daily Word", "Jaldi ya tez."],
-  // ひ
   ["ひま", "暇 (hima)", "ひ", "Bolchaal / Casual", "Free time / khaali baitha hona."],
-  // ふ
   ["ふつう", "普通 (futsuu)", "ふ", "Daily Word", "Normal / aam."],
-  // へ
   ["へた", "下手 (heta)", "へ", "Daily Word", "Kisi kaam mein kachcha / unskilled."],
-  // ほ
   ["ほんと", "本当 (honto)", "ほ", "Bolchaal / Casual", "'Hontou' ka casual roop: sach mein? / really?"],
-  // ま
   ["まじ", "マジ / 真面目 (maji)", "ま", "Anime Slang", "Sach mein! / Serious? (Anime & youth slang mein super common)."],
   ["まる", "丸 (maru)", "ま", "Daily Word", "Gol / circle / sahi (✓)."],
-  // み
   ["みる", "見る (miru)", "み", "Daily Word", "Dekhna / to see or watch."],
-  // む
   ["むり", "無理 (muri)", "む", "Bolchaal / Casual", "Namumkin / out of limit / nahi ho sakta."],
-  // め
   ["めんどう", "面倒 (mendou)", "め", "Bolchaal / Casual", "Jhanjhat / pareshani / mehnat ka kaam."],
-  // も
   ["もっと", "もっと (motto)", "も", "Daily Word", "Aur zyada / more."],
-  // や
   ["やばい", "ヤバい (yabai)", "や", "Anime Slang", "Khatarnak / crazy / mushkil ya awesome (context ke hisaab se)."],
-  // ゆ
   ["ゆっくり", "ゆっくり (yukkuri)", "ゆ", "Daily Word", "Dheere se / aaram se."],
-  // よ
   ["よわい", "弱い (yowai)", "よ", "Daily Word", "Kamzor / weak."],
-  // ら
   ["らく", "楽 (raku)", "ら", "Daily Word", "Aasan / comfortable / maza."],
-  // り
   ["りょうかい", "了解 (ryoukai)", "り", "Anime Slang", "Samajh gaya! / Roger that / copy that."],
-  // る
   ["るす", "留守 (rusu)", "る", "Daily Word", "Ghar par koi na hona / away from home."],
-  // れ
   ["れんしゅう", "練習 (renshuu)", "れ", "Daily Word", "Abhyaas / practice."],
-  // ろ
   ["ろく", "六 / 碌 (roku)", "ろ", "Daily Word", "Chhe (6) ya achha/theek."],
-  // わ
   ["わかる", "分かる (wakaru)", "わ", "Daily Word", "Samajhna / understand."],
-  // ん
   ["んー", "んー (n-)", "ん", "Bolchaal / Casual", "Hmm... sochne ka casual awaaz."]
 ];
 
@@ -1337,7 +1297,7 @@ document.getElementById("tabTest").addEventListener("click", () => switchTab("te
 document.getElementById("tabJlpt").addEventListener("click", () => switchTab("jlpt"));
 document.getElementById("tabDict").addEventListener("click", () => switchTab("dict"));
 
-/* ---------------- JLPT N5-N1 + Cache ---------------- */
+/* ---------------- JLPT N5-N1 (Multi-Source + Cache + Guaranteed List) ---------------- */
 function buildJlptItemsFromChars(level, chars) {
   const upper = level.toUpperCase();
   return chars.map(ch => {
@@ -1351,6 +1311,38 @@ function buildJlptItemsFromChars(level, chars) {
       page: known ? known.page : upper
     };
   });
+}
+
+async function fetchJlptCharsFromSources(level) {
+  const num = level.replace("n", "");
+  // Source 1: KanjiAPI.dev
+  try {
+    const res = await fetch(`https://kanjiapi.dev/v1/kanji/jlpt-${level}`);
+    if (res.ok) {
+      const chars = await res.json();
+      if (Array.isArray(chars) && chars.length > 0) return { chars, source: "KanjiAPI" };
+    }
+  } catch {}
+
+  // Source 2: GitHub raw dataset (kanjiapi / jlpt kanji json)
+  const mirrorUrls = [
+    `https://raw.githubusercontent.com/jamsinclair/kanji-data/master/jlpt-n${num}.json`,
+    `https://cdn.jsdelivr.net/gh/jamsinclair/kanji-data@master/jlpt-n${num}.json`
+  ];
+  for (const url of mirrorUrls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          const chars = data.map(x => typeof x === "string" ? x : (x.kanji || x.character || "")).filter(Boolean);
+          if (chars.length > 0) return { chars, source: "GitHub Mirror" };
+        }
+      }
+    } catch {}
+  }
+
+  return null;
 }
 
 function renderJlptGrid() {
@@ -1369,33 +1361,28 @@ async function loadJlptLevel(level, forceOnline = false) {
   const upper = level.toUpperCase();
   document.querySelectorAll(".jlpt-btn").forEach(b => b.classList.toggle("active", b.dataset.level === level));
 
-  // 1) Check cache first unless forceOnline is true
   if (!forceOnline && Array.isArray(jlptCache[level]) && jlptCache[level].length > 0) {
     jlptCurrentItems = buildJlptItemsFromChars(level, jlptCache[level]);
-    document.getElementById("jlptStatus").textContent = `${upper} ke ${jlptCurrentItems.length} kanji (saved cache se load hue).`;
+    document.getElementById("jlptStatus").textContent = `${upper} ke ${jlptCurrentItems.length} kanji (cache se load hue).`;
     renderJlptGrid();
     return;
   }
 
-  // 2) Fetch full JLPT kanji list from KanjiAPI.dev and cache it
-  document.getElementById("jlptStatus").textContent = `${upper} ke saare kanjis online fetch ho rahe hain...`;
-  try {
-    const res = await fetch(`https://kanjiapi.dev/v1/kanji/jlpt-${level}`);
-    if (!res.ok) throw new Error();
-    const chars = await res.json();
-    if (!Array.isArray(chars) || !chars.length) throw new Error();
-    jlptCache[level] = chars;
+  document.getElementById("jlptStatus").textContent = `${upper} ke kanjis load ho rahe hain...`;
+  const fetched = await fetchJlptCharsFromSources(level);
+
+  if (fetched && fetched.chars.length > 0) {
+    jlptCache[level] = fetched.chars;
     saveJlptCache();
-    jlptCurrentItems = buildJlptItemsFromChars(level, chars);
-    document.getElementById("jlptStatus").textContent = `${upper} ke poori list (${jlptCurrentItems.length} kanji) load aur cache ho gayi!`;
-  } catch {
-    if (Array.isArray(jlptCache[level]) && jlptCache[level].length > 0) {
-      jlptCurrentItems = buildJlptItemsFromChars(level, jlptCache[level]);
-      document.getElementById("jlptStatus").textContent = `Online fetch nahi hua, purani cached ${upper} list (${jlptCurrentItems.length} kanji) dikhayi ja rahi hai.`;
-    } else {
-      jlptCurrentItems = [];
-      document.getElementById("jlptStatus").textContent = `${upper} ki list abhi fetch nahi ho paayi. Internet check karke "🔄 Online Refresh" dabayein.`;
-    }
+    jlptCurrentItems = buildJlptItemsFromChars(level, fetched.chars);
+    document.getElementById("jlptStatus").textContent = `${upper} ke ${jlptCurrentItems.length} kanji (${fetched.source} se load aur save ho gaye).`;
+  } else if (Array.isArray(jlptCache[level]) && jlptCache[level].length > 0) {
+    jlptCurrentItems = buildJlptItemsFromChars(level, jlptCache[level]);
+    document.getElementById("jlptStatus").textContent = `${upper} ke ${jlptCurrentItems.length} kanji (saved cache se).`;
+  } else {
+    const fallback = JLPT_GUARANTEED_FALLBACK[level] || [];
+    jlptCurrentItems = buildJlptItemsFromChars(level, fallback);
+    document.getElementById("jlptStatus").textContent = `${upper} ke ${jlptCurrentItems.length} kanji (built-in list se dikhaye gaye hain).`;
   }
   renderJlptGrid();
 }
