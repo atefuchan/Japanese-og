@@ -99,7 +99,7 @@
 
   .photo-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 12px;
   }
   .photo-card {
@@ -112,8 +112,9 @@
   }
   .photo-card img {
     width: 100%;
-    height: 130px;
-    object-fit: cover;
+    height: auto;
+    max-height: 360px;
+    object-fit: contain;
     cursor: pointer;
     background: #eef2ff;
   }
