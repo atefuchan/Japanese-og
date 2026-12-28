@@ -46,6 +46,29 @@
     color: #fff;
     border-color: var(--accent);
   }
+  .jlpt-btns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .jlpt-btn {
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    color: var(--ink);
+    padding: 12px 10px;
+    border-radius: 12px;
+    font-size: 0.95rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: 0.14s;
+  }
+  .jlpt-btn:hover { border-color: var(--accent); }
+  .jlpt-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -253,6 +276,7 @@
   <div class="top-nav">
     <button class="tab-btn active" id="tabList" type="button">📚 Kanji List & Photos</button>
     <button class="tab-btn" id="tabTest" type="button">✍️ Test Page</button>
+    <button class="tab-btn" id="tabJlpt" type="button">🌐 JLPT N5–N1</button>
   </div>
 
   <!-- ================= PAGE 1: LIST & PHOTOS ================= -->
@@ -357,6 +381,25 @@
       </div>
     </div>
   </div>
+
+  <!-- ================= PAGE 3: JLPT N5-N1 PAGE ================= -->
+  <div id="pageJlpt" class="hidden">
+    <div class="card">
+      <h2>🌐 JLPT Level Kanji (N5 se N1)</h2>
+      <div class="jlpt-btns">
+        <button class="jlpt-btn" data-level="n5" type="button">N5 Kanji</button>
+        <button class="jlpt-btn" data-level="n4" type="button">N4 Kanji</button>
+        <button class="jlpt-btn" data-level="n3" type="button">N3 Kanji</button>
+        <button class="jlpt-btn" data-level="n2" type="button">N2 Kanji</button>
+        <button class="jlpt-btn" data-level="n1" type="button">N1 Kanji</button>
+      </div>
+      <div class="row space-between" style="margin-bottom:10px;">
+        <span class="muted" id="jlptStatus">Upar se N5, N4, N3, N2 ya N1 button dabayein.</span>
+        <span class="muted" id="jlptCount"></span>
+      </div>
+      <div class="grid" id="jlptGrid"></div>
+    </div>
+  </div>
 </div>
 
 <!-- Kanji Modal -->
@@ -442,12 +485,21 @@ const BASE_KANJI_RAW = [
   ["授","","ju","sikhana",31],["過","","ka","guzar jana",31],["簡","","kan","simple",31],["単","","tan","simple/single",31]
 ];
 
+const JLPT_FALLBACK = {
+  n5: ["一","二","三","四","五","六","七","八","九","十","百","千","万","円","日","月","火","水","木","金","土","本","人","子","女","男","目","口","耳","手","足","山","川","花","雨","空","気","大","小","中","上","下","前","後","右","左","東","西","南","北"],
+  n4: ["会","同","事","自","社","発","者","行","去","新","作","思","通","強","言","府","度","野","動","京","員","立","開","手","力","問","代","明","動","知","理","体","田","欠","書","作","使","貸","借","始","終","歩","走","着","持","待","送","急","帰","働"],
+  n3: ["政","議","民","連","対","部","合","市","内","相","定","回","選","米","実","化","当","由","感","全","基","成","得","名","機","仕","界","然","前","問","意","情","観","現","調","化","管","増","省","確","設","制","提","支","応","供","策","準","求","示"],
+  n2: ["党","軍","局","挙","席","授","算","統","鮮","費","資","協","産","輸","税","査","審","判","警","容","訴","裁","刑","犯","禁","制","権","委","任","属","企","経","営","株","雇","賃","募","況","景","需","価","損","益","納","債","利","率","減","額","算"],
+  n1: ["氏","皇","陛","爵","憲","詔","勅","朕","禄","藩","幕","府","征","討","陣","虜","囚","拷","刑","赦","惨","虐","慨","憤","嘆","憂","愁","悶","渇","飢","餓","疫","症","癌","腫","瘍","潰","壊","癒","療","診","脈","髄","臓","肝","腎","肺","胃","腸","脳"]
+};
+
 const STORAGE_KEY = "my_kanji_list_v1";
 const DONE_KEY = "my_kanji_done_v1";
 
 let customList = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
 let doneSet = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || "[]"));
 let allKanji = [];
+let jlptCurrentItems = [];
 let timers = [];
 let activeChar = "";
 let currentTestKanji = null;
@@ -466,6 +518,7 @@ function toggleDone(ch) {
   else doneSet.add(ch);
   saveDoneSet();
   renderGrid();
+  renderJlptGrid();
   syncModalDoneBtn();
   syncTestDoneBtn();
   updateTestStats();
@@ -674,20 +727,42 @@ document.getElementById("btnModalDone").addEventListener("click", () => {
   if (activeChar) toggleDone(activeChar);
 });
 
-document.getElementById("kanjiGrid").addEventListener("click", e => {
-  const tile = e.target.closest(".tile");
-  if (!tile) return;
-  const item = allKanji.find(x => x.k === tile.dataset.k);
-  if (!item) return;
+function openKanjiModal(item) {
   activeChar = item.k;
   document.getElementById("mChar").textContent = item.k;
-  document.getElementById("mInfo").textContent = ` — ${item.mean} (Page ${item.page})`;
+  document.getElementById("mInfo").textContent = ` — ${item.mean || "Kanji"} (${item.tag || "Page " + item.page})`;
   document.getElementById("mKun").textContent = item.kun || "—";
   document.getElementById("mOn").textContent = item.on || "—";
   syncModalDoneBtn();
   document.getElementById("modalBg").classList.remove("hidden");
   modalPad.reset(item.k);
   renderStrokeIntoBox(item.k, "strokeBox");
+}
+
+document.getElementById("kanjiGrid").addEventListener("click", e => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const item = allKanji.find(x => x.k === tile.dataset.k);
+  if (item) openKanjiModal(item);
+});
+
+document.getElementById("jlptGrid").addEventListener("click", async e => {
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const ch = tile.dataset.k;
+  let item = jlptCurrentItems.find(x => x.k === ch);
+  if (item && (!item.mean || item.mean === "Loading...")) {
+    try {
+      const info = await fetchKanjiInfo(ch);
+      item.mean = info.mean || "Kanji";
+      item.kun = info.kun || "";
+      item.on = info.on || "";
+      renderJlptGrid();
+    } catch {
+      item.mean = "Kanji";
+    }
+  }
+  if (item) openKanjiModal(item);
 });
 
 document.getElementById("btnClearPad").addEventListener("click", () => modalPad.reset(activeChar));
@@ -695,22 +770,86 @@ document.getElementById("btnReplay").addEventListener("click", () => { if (activ
 document.getElementById("btnClose").addEventListener("click", () => { clearTimers(); document.getElementById("modalBg").classList.add("hidden"); });
 document.getElementById("modalBg").addEventListener("click", e => { if (e.target.id === "modalBg") { clearTimers(); e.target.classList.add("hidden"); } });
 
-/* ---------------- Tabs & Separate Test Page ---------------- */
+/* ---------------- Tabs (List, Test, JLPT N5-N1) ---------------- */
 function switchTab(tabName) {
-  const isTest = tabName === "test";
-  document.getElementById("tabList").classList.toggle("active", !isTest);
-  document.getElementById("tabTest").classList.toggle("active", isTest);
-  document.getElementById("pageList").classList.toggle("hidden", isTest);
-  document.getElementById("pageTest").classList.toggle("hidden", !isTest);
+  document.getElementById("tabList").classList.toggle("active", tabName === "list");
+  document.getElementById("tabTest").classList.toggle("active", tabName === "test");
+  document.getElementById("tabJlpt").classList.toggle("active", tabName === "jlpt");
+
+  document.getElementById("pageList").classList.toggle("hidden", tabName !== "list");
+  document.getElementById("pageTest").classList.toggle("hidden", tabName !== "test");
+  document.getElementById("pageJlpt").classList.toggle("hidden", tabName !== "jlpt");
+
   clearTimers();
-  if (isTest && !currentTestKanji) {
+  if (tabName === "test" && !currentTestKanji) {
     pickRandomTestKanji();
+  }
+  if (tabName === "jlpt" && !jlptCurrentItems.length) {
+    loadJlptLevel("n5");
   }
 }
 
 document.getElementById("tabList").addEventListener("click", () => switchTab("list"));
 document.getElementById("tabTest").addEventListener("click", () => switchTab("test"));
+document.getElementById("tabJlpt").addEventListener("click", () => switchTab("jlpt"));
 
+/* ---------------- JLPT N5-N1 Page ---------------- */
+function renderJlptGrid() {
+  document.getElementById("jlptCount").textContent = `${jlptCurrentItems.length} kanji`;
+  document.getElementById("jlptGrid").innerHTML = jlptCurrentItems.map(x => `
+    <div class="tile ${isDone(x.k) ? "done" : ""}" data-k="${x.k}">
+      <div class="pg">${x.tag}${isDone(x.k) ? " ✓" : ""}</div>
+      <div class="big">${x.k}</div>
+      <div class="sub">${x.mean || ""}</div>
+    </div>
+  `).join("");
+}
+
+async function loadJlptLevel(level) {
+  const upper = level.toUpperCase();
+  document.querySelectorAll(".jlpt-btn").forEach(b => b.classList.toggle("active", b.dataset.level === level));
+  document.getElementById("jlptStatus").textContent = `${upper} ke kanjis load ho rahe hain...`;
+
+  try {
+    const res = await fetch(`https://kanjiapi.dev/v1/kanji/jlpt-${level}`);
+    if (!res.ok) throw new Error();
+    const chars = await res.json();
+    if (!Array.isArray(chars) || !chars.length) throw new Error();
+    jlptCurrentItems = chars.map(ch => {
+      const known = allKanji.find(x => x.k === ch);
+      return {
+        k: ch,
+        tag: upper,
+        mean: known ? known.mean : "",
+        kun: known ? known.kun : "",
+        on: known ? known.on : "",
+        page: known ? known.page : upper
+      };
+    });
+    document.getElementById("jlptStatus").textContent = `${upper} ke saare ${jlptCurrentItems.length} kanji aa gaye! Kisi bhi kanji par tap karein.`;
+  } catch {
+    const fallback = JLPT_FALLBACK[level] || [];
+    jlptCurrentItems = fallback.map(ch => {
+      const known = allKanji.find(x => x.k === ch);
+      return {
+        k: ch,
+        tag: upper,
+        mean: known ? known.mean : "",
+        kun: known ? known.kun : "",
+        on: known ? known.on : "",
+        page: known ? known.page : upper
+      };
+    });
+    document.getElementById("jlptStatus").textContent = `${upper} kanjis dikhaye gaye hain (offline/fallback list).`;
+  }
+  renderJlptGrid();
+}
+
+document.querySelectorAll(".jlpt-btn").forEach(btn => {
+  btn.addEventListener("click", () => loadJlptLevel(btn.dataset.level));
+});
+
+/* ---------------- Separate Test Page ---------------- */
 function updateTestStats() {
   const total = allKanji.length;
   const doneCount = allKanji.filter(x => isDone(x.k)).length;
