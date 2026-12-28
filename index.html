@@ -206,7 +206,7 @@
       <span class="muted" id="photoCountLabel">0 photos</span>
     </div>
     <div class="photo-form">
-      <input id="photoInput" type="file" accept="image/*">
+      <input id="photoInput" type="file" accept="image/*" multiple>
       <input id="photoCaption" type="text" placeholder="Note / Kanji naam (optional)">
       <button class="btn btn-primary" id="btnSavePhoto" type="button">Save Photo</button>
     </div>
@@ -529,13 +529,20 @@ async function renderPhotos() {
 document.getElementById("btnSavePhoto").addEventListener("click", async () => {
   const fileInput = document.getElementById("photoInput");
   const captionInput = document.getElementById("photoCaption");
-  const file = fileInput.files && fileInput.files[0];
-  if (!file) {
-    alert("Pehle ek photo select karein.");
+  const files = fileInput.files ? [...fileInput.files] : [];
+  if (!files.length) {
+    alert("Pehle kam se kam ek photo select karein.");
     return;
   }
-  const dataUrl = await fileToDataURL(file);
-  await savePhotoToDB(dataUrl, captionInput.value.trim());
+  const baseCaption = captionInput.value.trim();
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const dataUrl = await fileToDataURL(file);
+    const label = baseCaption
+      ? (files.length > 1 ? `${baseCaption} (${i + 1})` : baseCaption)
+      : (file.name || "Saved Photo");
+    await savePhotoToDB(dataUrl, label);
+  }
   fileInput.value = "";
   captionInput.value = "";
   await renderPhotos();
