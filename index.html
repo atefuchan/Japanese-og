@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kanji Stroke, List, Test, JLPT & JMdict</title>
+<title>Kanji Stroke, List, Test, JLPT, JMdict & Notes</title>
 <style>
   :root {
     --bg: #f6f7fb;
@@ -103,16 +103,22 @@
   h3 { margin: 14px 0 8px; font-size: 0.98rem; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .space-between { justify-content: space-between; }
-  input, select {
+  input, select, textarea {
     padding: 10px 12px;
     font-size: 0.96rem;
+    font-family: inherit;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: #fff;
     color: var(--ink);
     outline: none;
   }
-  input:focus, select:focus { border-color: var(--accent); }
+  textarea {
+    width: 100%;
+    min-height: 95px;
+    resize: vertical;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
   .search-box {
     flex: 1;
     min-width: 210px;
@@ -260,6 +266,35 @@
   .dict-reading { font-size: 0.84rem; color: var(--muted); margin-top: 2px; }
   .dict-mean { font-size: 0.92rem; margin-top: 6px; font-weight: 600; }
 
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .note-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    background: #fcfcfd;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .note-body {
+    font-size: 0.92rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.45;
+  }
+  .note-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border);
+  }
+
   .status-line {
     font-size: 0.86rem;
     color: var(--accent);
@@ -376,6 +411,7 @@
     <button class="tab-btn" id="tabTest" type="button">✍️ Test Page</button>
     <button class="tab-btn" id="tabJlpt" type="button">🌐 JLPT N5–N1</button>
     <button class="tab-btn" id="tabDict" type="button">📖 JMdict & Slang</button>
+    <button class="tab-btn" id="tabNotes" type="button">📝 Notes</button>
   </div>
 
   <!-- ================= PAGE 1: LIST & PHOTOS ================= -->
@@ -384,7 +420,7 @@
       <div class="row space-between">
         <div>
           <h2 style="margin:0 0 4px;">💾 Backup & Restore</h2>
-          <div class="muted">Custom kanji, Done marks, JLPT cache aur photos ko file mein save ya restore karein.</div>
+          <div class="muted">Custom kanji, Done marks, JLPT cache, notes aur photos ko file mein save ya restore karein.</div>
         </div>
         <div class="row">
           <button class="btn" id="btnExportBackup" type="button">⬇️ Export Backup</button>
@@ -532,6 +568,45 @@
         </div>
       </div>
       <div class="dict-list" id="dictGrid"></div>
+    </div>
+  </div>
+
+  <!-- ================= PAGE 5: NOTES PAGE ================= -->
+  <div id="pageNotes" class="hidden">
+    <div class="card">
+      <h2 id="noteFormTitle">📝 Naya Note Likhein</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="noteTitle" class="search-box" type="text" placeholder="Title (jaise: Te-form rule, Particles...)">
+        <select id="noteTag">
+          <option value="General">General</option>
+          <option value="Grammar">Grammar</option>
+          <option value="Vocab">Vocab</option>
+          <option value="Kanji Tip">Kanji Tip</option>
+        </select>
+      </div>
+      <textarea id="noteContent" placeholder="Yahan apne Japanese notes likhein..."></textarea>
+      <div class="row" style="margin-top:8px;">
+        <button class="btn btn-primary" id="btnSaveNote" type="button">Save Note</button>
+        <button class="btn hidden" id="btnCancelEditNote" type="button">Cancel Edit</button>
+        <span class="status-line" id="noteStatus" style="margin-top:0;"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row space-between" style="margin-bottom:12px;">
+        <div class="row" style="flex:1;">
+          <input id="noteSearch" class="search-box" type="search" placeholder="🔍 Notes search karein...">
+          <select id="noteTagFilter">
+            <option value="all">Sabhi Categories</option>
+            <option value="General">General</option>
+            <option value="Grammar">Grammar</option>
+            <option value="Vocab">Vocab</option>
+            <option value="Kanji Tip">Kanji Tip</option>
+          </select>
+        </div>
+        <span class="muted" id="notesCount">0 notes</span>
+      </div>
+      <div class="notes-grid" id="notesGrid"></div>
     </div>
   </div>
 </div>
@@ -878,7 +953,6 @@ const VERB_DATA = {
 
 const KANA_GROUPS = ["あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ","た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ","ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","ん"];
 
-/* Curated Slang + Casual + Verb fallback entries */
 const LOCAL_SLANG_AND_WORDS = [
   ["あざっす", "あざっす (azassu)", "あ", "Anime Slang", "'Arigatou gozaimasu' ka short/casual slang."],
   ["あほ", "アホ (aho)", "あ", "Anime Slang", "Bewaqoof / silly (anime slang)."],
@@ -912,6 +986,7 @@ const LOCAL_SLANG_AND_WORDS = [
 const STORAGE_KEY = "my_kanji_list_v1";
 const DONE_KEY = "my_kanji_done_v1";
 const JLPT_CACHE_KEY = "my_jlpt_cache_v1";
+const NOTES_KEY = "my_kanji_notes_v1";
 const DB_NAME = "kanji_photo_db_v1";
 const PHOTO_STORE = "photos";
 const JMDICT_STORE = "jmdict_entries";
@@ -919,6 +994,8 @@ const JMDICT_STORE = "jmdict_entries";
 let customList = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
 let doneSet = new Set(JSON.parse(localStorage.getItem(DONE_KEY) || "[]"));
 let jlptCache = JSON.parse(localStorage.getItem(JLPT_CACHE_KEY) || "{}");
+let notesList = JSON.parse(localStorage.getItem(NOTES_KEY) || "[]");
+let editingNoteId = null;
 let allKanji = [];
 let jlptCurrentItems = [];
 let activeJlptLevel = "n5";
@@ -938,6 +1015,10 @@ function saveDoneSet() {
 
 function saveJlptCache() {
   localStorage.setItem(JLPT_CACHE_KEY, JSON.stringify(jlptCache));
+}
+
+function saveNotes() {
+  localStorage.setItem(NOTES_KEY, JSON.stringify(notesList));
 }
 
 function isDone(ch) {
@@ -1288,11 +1369,13 @@ function switchTab(tabName) {
   document.getElementById("tabTest").classList.toggle("active", tabName === "test");
   document.getElementById("tabJlpt").classList.toggle("active", tabName === "jlpt");
   document.getElementById("tabDict").classList.toggle("active", tabName === "dict");
+  document.getElementById("tabNotes").classList.toggle("active", tabName === "notes");
 
   document.getElementById("pageList").classList.toggle("hidden", tabName !== "list");
   document.getElementById("pageTest").classList.toggle("hidden", tabName !== "test");
   document.getElementById("pageJlpt").classList.toggle("hidden", tabName !== "jlpt");
   document.getElementById("pageDict").classList.toggle("hidden", tabName !== "dict");
+  document.getElementById("pageNotes").classList.toggle("hidden", tabName !== "notes");
 
   clearTimers();
   if (tabName === "test" && !currentTestKanji) {
@@ -1304,12 +1387,16 @@ function switchTab(tabName) {
   if (tabName === "dict") {
     renderDictionary();
   }
+  if (tabName === "notes") {
+    renderNotes();
+  }
 }
 
 document.getElementById("tabList").addEventListener("click", () => switchTab("list"));
 document.getElementById("tabTest").addEventListener("click", () => switchTab("test"));
 document.getElementById("tabJlpt").addEventListener("click", () => switchTab("jlpt"));
 document.getElementById("tabDict").addEventListener("click", () => switchTab("dict"));
+document.getElementById("tabNotes").addEventListener("click", () => switchTab("notes"));
 
 /* ---------------- JLPT N5-N1 ---------------- */
 function buildJlptItemsFromChars(level, chars) {
@@ -1413,7 +1500,6 @@ function getKanaGroupFromReading(str) {
   const first = str.trim()[0];
   if (!first) return "あ";
   const code = first.charCodeAt(0);
-  // Katakana to Hiragana normalization for grouping
   const hira = (code >= 0x30A1 && code <= 0x30F6)
     ? String.fromCharCode(code - 0x60)
     : first;
@@ -1662,6 +1748,110 @@ document.getElementById("btnResetDictFilter").addEventListener("click", () => {
   renderDictionary();
 });
 
+/* ---------------- Notes Page ---------------- */
+function resetNoteForm() {
+  editingNoteId = null;
+  document.getElementById("noteFormTitle").textContent = "📝 Naya Note Likhein";
+  document.getElementById("noteTitle").value = "";
+  document.getElementById("noteContent").value = "";
+  document.getElementById("noteTag").value = "General";
+  document.getElementById("btnSaveNote").textContent = "Save Note";
+  document.getElementById("btnCancelEditNote").classList.add("hidden");
+}
+
+function renderNotes() {
+  const q = document.getElementById("noteSearch").value.trim().toLowerCase();
+  const tagFilter = document.getElementById("noteTagFilter").value;
+
+  const filtered = notesList.filter(n => {
+    const okTag = tagFilter === "all" || n.tag === tagFilter;
+    const okQ = !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q) || n.tag.toLowerCase().includes(q);
+    return okTag && okQ;
+  });
+
+  document.getElementById("notesCount").textContent = `${filtered.length} note${filtered.length === 1 ? "" : "s"}`;
+  const grid = document.getElementById("notesGrid");
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="muted">Abhi koi note nahi hai. Upar se apna pehla note save karein.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(n => `
+    <div class="note-card" data-id="${n.id}">
+      <div class="dict-head">
+        <strong>${escapeHtml(n.title || "Untitled Note")}</strong>
+        <span class="dict-badge">${escapeHtml(n.tag || "General")}</span>
+      </div>
+      <div class="note-body">${escapeHtml(n.content)}</div>
+      <div class="note-foot">
+        <span class="muted" style="font-size:0.75rem;">${new Date(n.updatedAt || n.id).toLocaleDateString("en-IN")}</span>
+        <div class="row" style="gap:6px;">
+          <button class="btn" style="padding:5px 9px;font-size:0.78rem;" type="button" data-action="edit" data-id="${n.id}">Edit</button>
+          <button class="btn btn-danger" type="button" data-action="delete" data-id="${n.id}">Delete</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+document.getElementById("btnSaveNote").addEventListener("click", () => {
+  const title = document.getElementById("noteTitle").value.trim();
+  const content = document.getElementById("noteContent").value.trim();
+  const tag = document.getElementById("noteTag").value;
+  const statusEl = document.getElementById("noteStatus");
+
+  if (!content && !title) {
+    statusEl.textContent = "Title ya note content likhna zaroori hai.";
+    return;
+  }
+
+  if (editingNoteId !== null) {
+    const idx = notesList.findIndex(n => n.id === editingNoteId);
+    if (idx !== -1) {
+      notesList[idx] = { ...notesList[idx], title, content, tag, updatedAt: Date.now() };
+      statusEl.textContent = "Note update ho gaya!";
+    }
+  } else {
+    notesList.unshift({ id: Date.now(), title, content, tag, updatedAt: Date.now() });
+    statusEl.textContent = "Note save ho gaya!";
+  }
+
+  saveNotes();
+  resetNoteForm();
+  renderNotes();
+  setTimeout(() => { statusEl.textContent = ""; }, 2200);
+});
+
+document.getElementById("btnCancelEditNote").addEventListener("click", resetNoteForm);
+document.getElementById("noteSearch").addEventListener("input", renderNotes);
+document.getElementById("noteTagFilter").addEventListener("change", renderNotes);
+
+document.getElementById("notesGrid").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-action]");
+  if (!btn) return;
+  const id = Number(btn.dataset.id);
+  const action = btn.dataset.action;
+
+  if (action === "delete") {
+    notesList = notesList.filter(n => n.id !== id);
+    saveNotes();
+    if (editingNoteId === id) resetNoteForm();
+    renderNotes();
+  } else if (action === "edit") {
+    const note = notesList.find(n => n.id === id);
+    if (!note) return;
+    editingNoteId = id;
+    document.getElementById("noteFormTitle").textContent = "✏️ Note Edit Karein";
+    document.getElementById("noteTitle").value = note.title || "";
+    document.getElementById("noteContent").value = note.content || "";
+    document.getElementById("noteTag").value = note.tag || "General";
+    document.getElementById("btnSaveNote").textContent = "Update Note";
+    document.getElementById("btnCancelEditNote").classList.remove("hidden");
+    document.getElementById("noteContent").focus();
+  }
+});
+
 /* ---------------- Separate Test Page ---------------- */
 function updateTestStats() {
   const total = allKanji.length;
@@ -1863,11 +2053,12 @@ document.getElementById("photoModalBg").addEventListener("click", e => {
 document.getElementById("btnExportBackup").addEventListener("click", async () => {
   const photos = await getAllPhotos();
   const payload = {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     customList,
     doneList: [...doneSet],
     jlptCache,
+    notesList,
     photos: photos.map(p => ({
       caption: p.caption,
       dataUrl: p.dataUrl,
@@ -1921,6 +2112,18 @@ document.getElementById("importFileInput").addEventListener("change", async e =>
     if (data.jlptCache && typeof data.jlptCache === "object") {
       jlptCache = { ...jlptCache, ...data.jlptCache };
       saveJlptCache();
+    }
+
+    if (Array.isArray(data.notesList)) {
+      const existingIds = new Set(notesList.map(n => n.id));
+      for (const n of data.notesList) {
+        if (n && n.id && !existingIds.has(n.id)) {
+          notesList.push(n);
+          existingIds.add(n.id);
+        }
+      }
+      saveNotes();
+      renderNotes();
     }
 
     if (Array.isArray(data.photos)) {
